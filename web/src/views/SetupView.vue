@@ -26,6 +26,7 @@ const error = ref("");
 
 const providers = computed<ProviderInfo[]>(() => setupStatus.value?.providers ?? []);
 const provider = computed(() => providers.value.find((p) => p.id === providerId.value) ?? null);
+const envKey = computed(() => Boolean(setupStatus.value?.envKeys?.[providerId.value]));
 
 const textOptions = computed(() => (keyCheck.value?.textModels ?? []).map((m) => ({ id: m.id, name: m.name, hint: m.acceptsImages ? "vision" : "" })));
 const imageOptions = computed(() => (keyCheck.value?.imageModels ?? []).map((m) => ({ id: m.id, name: m.name })));
@@ -93,8 +94,10 @@ async function submit() {
 }
 
 onMounted(async () => {
-  await loadSetupStatus();
-  applyDefaults();
+  const status = await loadSetupStatus();
+  const fromEnv = status ? (Object.keys(status.envKeys ?? {}) as ProviderId[]).find((id) => status.envKeys[id]) : undefined;
+  if (fromEnv && fromEnv !== providerId.value) providerId.value = fromEnv;
+  else applyDefaults();
 });
 </script>
 
@@ -122,8 +125,8 @@ onMounted(async () => {
         <label class="field">
           <span>{{ provider?.label }} API key</span>
           <div class="key-row">
-            <input v-model="apiKey" type="password" autocomplete="off" :placeholder="provider?.keyPrefixHint" />
-            <button type="button" :disabled="!apiKey.trim() || checking" @click="checkKey">{{ checking ? "Checking…" : "Check key" }}</button>
+            <input v-model="apiKey" type="password" autocomplete="off" :placeholder="envKey ? 'Using the key from .env (paste one to replace it)' : provider?.keyPrefixHint" />
+            <button type="button" :disabled="(!apiKey.trim() && !envKey) || checking" @click="checkKey">{{ checking ? "Checking…" : "Check key" }}</button>
           </div>
           <small class="muted">Get a key at <a :href="provider?.keyUrl" target="_blank" rel="noopener">{{ provider?.keyUrl }}</a>. It is stored only on this server.</small>
         </label>

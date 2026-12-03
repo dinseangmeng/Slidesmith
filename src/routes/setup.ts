@@ -2,12 +2,12 @@ import { probeProvider } from "../ai/models.ts";
 import { isProviderId, PROVIDERS, providerSupportsImages, publicProviders } from "../ai/providers.ts";
 import { HttpError, json, readJsonBody, type RouteContext } from "../http.ts";
 import { hit } from "../ops/ratelimit.ts";
-import { activeApiKey, API_KEY_FIELDS, getSettings, publicSettings, updateSettings } from "../settings.ts";
+import { API_KEY_FIELDS, envApiKeys, getSettings, publicSettings, setupFinished, updateSettings } from "../settings.ts";
 import { addStarterStyle } from "../style/library.ts";
 import { LOCAL_WORKSPACE_ID } from "../workspace/local.ts";
 
 export function needsSetup(): boolean {
-  return !getSettings().setupDone && !activeApiKey();
+  return !setupFinished();
 }
 
 function limited(ip: string): Response | null {
@@ -23,7 +23,7 @@ export async function setupRoute({ req, parts, method: m, ip }: RouteContext): P
   if (parts[1] !== "setup") return null;
 
   if (parts.length === 3 && parts[2] === "status" && m === "GET") {
-    return json({ needsSetup: needsSetup(), providers: publicProviders() });
+    return json({ needsSetup: needsSetup(), providers: publicProviders(), envKeys: envApiKeys() });
   }
 
   if (!needsSetup()) return json({ error: "Slidesmith is already set up. Change the AI provider in Settings." }, 409);
@@ -33,7 +33,8 @@ export async function setupRoute({ req, parts, method: m, ip }: RouteContext): P
   if (parts.length === 3 && parts[2] === "check-key" && m === "POST") {
     const body = await readJsonBody<Record<string, unknown>>(req, {});
     if (!isProviderId(body.provider)) throw new HttpError(400, "Choose an AI provider");
-    const apiKey = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
+    const typed = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
+    const apiKey = typed || getSettings()[API_KEY_FIELDS[body.provider]] || "";
     if (!apiKey) throw new HttpError(400, "Paste an API key");
     try {
       const { textModels, imageModels } = await probeProvider(body.provider, apiKey);

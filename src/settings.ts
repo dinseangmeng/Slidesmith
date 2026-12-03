@@ -128,6 +128,16 @@ export function normalizeSettingsPatch(raw: unknown): { patch: Partial<Settings>
   return { patch, errors };
 }
 
+export function setupFinished(): boolean {
+  const stored = readStored();
+  return stored.setupDone === true || Object.values(API_KEY_FIELDS).some((field) => typeof stored[field] === "string" && Boolean(stored[field]));
+}
+
+export function envApiKeys(): Record<ProviderId, boolean> {
+  const defaults = envDefaults(envProvider());
+  return Object.fromEntries(PROVIDER_IDS.map((id) => [id, Boolean(defaults[API_KEY_FIELDS[id]])])) as Record<ProviderId, boolean>;
+}
+
 export function getSettings(): Settings {
   const { patch } = normalizeSettingsPatch(readStored());
   const merged = { ...envDefaults(patch.aiProvider ?? envProvider()), ...patch };
