@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "jsx": "preserve",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noUncheckedIndexedAccess": false,
+    "paths": {
+      "@/*": ["./src/*"],
+      "@shared/*": ["../src/layout/*"],
+      "@server/*": ["../src/*"]
+    }
+  },
+  "include": ["src/**/*.ts", "src/**/*.vue", "../src/layout/**/*.ts", "../src/types.ts", "../src/deck/types.ts"],
+  "exclude": ["../src/**/*.test.ts"]
+}

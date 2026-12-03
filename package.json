@@ -1,0 +1,29 @@
+{
+  "name": "slidesmith",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun scripts/dev.ts",
+    "dev:api": "bun --watch src/server.ts",
+    "dev:web": "cd web && bun run dev",
+    "build:web": "cd web && bun install && bun run build",
+    "start": "bun src/server.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit && cd web && bunx vue-tsc -b",
+    "ingest": "bun src/cli.ts ingest",
+    "styles": "bun src/cli.ts list",
+    "deck": "bun src/cli.ts deck",
+    "db:migrate": "bun src/db/migrate.ts",
+    "worker": "bun src/worker.ts",
+    "dev:worker": "bun --watch src/worker.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "~5.9"
+  },
+  "dependencies": {
+    "playwright": "^1.63.0",
+    "pptxgenjs": "^4.0.1"
+  }
+}

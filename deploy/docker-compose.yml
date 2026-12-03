@@ -1,0 +1,41 @@
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: slidesmith
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: slidesmith
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  app:
+    build: ..
+    restart: unless-stopped
+    depends_on: [postgres]
+    env_file: ../.env
+    environment:
+      DATABASE_URL: postgres://slidesmith:${POSTGRES_PASSWORD}@postgres:5432/slidesmith
+      DATA_DIR: /data
+      TRUST_PROXY: "true"
+      COOKIE_SECURE: "true"
+    volumes:
+      - appdata:/data
+    ports:
+      - "127.0.0.1:3030:3030"
+
+  worker:
+    build: ..
+    restart: unless-stopped
+    depends_on: [postgres]
+    command: ["bun", "src/worker.ts"]
+    env_file: ../.env
+    environment:
+      DATABASE_URL: postgres://slidesmith:${POSTGRES_PASSWORD}@postgres:5432/slidesmith
+      DATA_DIR: /data
+    volumes:
+      - appdata:/data
+
+volumes:
+  pgdata:
+  appdata:

@@ -1,0 +1,7 @@
+app.example.com {
+	encode gzip
+	reverse_proxy 127.0.0.1:3030
+	request_body {
+		max_size 300MB
+	}
+}

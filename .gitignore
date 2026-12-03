@@ -1,0 +1,9 @@
+node_modules
+data
+.env
+eval/refs/*
+!eval/refs/.gitkeep
+eval/out/
+
+.DS_Store
+out/
