@@ -1,5 +1,5 @@
 import { db } from "../db/client.ts";
-import { currentContext } from "../auth/context.ts";
+import { currentContext } from "../workspace/context.ts";
 
 type Fields = Record<string, unknown>;
 

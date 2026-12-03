@@ -1,12 +1,11 @@
 import { join } from "node:path";
 import { mkdir } from "node:fs/promises";
-import { currentContext } from "../auth/context.ts";
 import { config } from "../config.ts";
 import type { Deck } from "../deck/types.ts";
 import { canvasSize } from "../layout/geometry.ts";
 import { fileStem } from "./pptx.ts";
 
-type Context = { newPage: () => Promise<Page>; addCookies: (cookies: Record<string, unknown>[]) => Promise<void> };
+type Context = { newPage: () => Promise<Page> };
 type Browser = { newContext: () => Promise<Context>; close: () => Promise<void> };
 type Page = {
   goto: (url: string, opts: Record<string, unknown>) => Promise<unknown>;
@@ -41,8 +40,6 @@ export async function exportPdf(deck: Deck, deckDir: string, origin: string): Pr
   const browser = await launch();
   try {
     const context = await browser.newContext();
-    const token = currentContext()?.printToken;
-    if (token) await context.addCookies([{ name: config.auth.cookieName, value: encodeURIComponent(token), url: origin }]);
     const page = await context.newPage();
     await page.setViewportSize({ width: w, height: h });
     const url = `${origin.replace(/\/$/, "")}/print/${encodeURIComponent(deck.id)}`;

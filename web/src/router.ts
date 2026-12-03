@@ -1,17 +1,11 @@
 import { createRouter, createWebHistory } from "vue-router";
-import { ensureSession, sessionUser } from "./auth.ts";
 import { loadSetupStatus } from "./setup.ts";
 
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: "/", redirect: "/decks" },
-    { path: "/setup", component: () => import("./views/SetupView.vue"), meta: { bare: true, public: true } },
-    { path: "/login", component: () => import("./views/LoginView.vue"), meta: { bare: true, public: true } },
-    { path: "/forgot-password", component: () => import("./views/ForgotPasswordView.vue"), meta: { bare: true, public: true } },
-    { path: "/reset-password", component: () => import("./views/ResetPasswordView.vue"), meta: { bare: true, public: true } },
-    { path: "/verify-email", component: () => import("./views/VerifyEmailView.vue"), meta: { bare: true, public: true } },
-    { path: "/account", component: () => import("./views/AccountView.vue") },
+    { path: "/setup", component: () => import("./views/SetupView.vue"), meta: { bare: true } },
     { path: "/admin", component: () => import("./views/AdminView.vue") },
     { path: "/jobs", component: () => import("./views/JobsView.vue") },
     { path: "/styles", component: () => import("./views/StylesList.vue") },
@@ -26,12 +20,9 @@ export const router = createRouter({
 });
 
 router.beforeEach(async (to) => {
+  if (to.path.startsWith("/print/")) return true;
   const status = await loadSetupStatus();
   if (status?.needsSetup) return to.path === "/setup" ? true : "/setup";
   if (to.path === "/setup") return "/decks";
-  await ensureSession();
-  if (!sessionUser.value && !to.meta.public) return { path: "/login", query: { next: to.fullPath } };
-  if (sessionUser.value && to.path === "/login") return "/decks";
-  if (to.path === "/admin" && !sessionUser.value?.isAdmin) return "/decks";
   return true;
 });

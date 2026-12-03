@@ -1,18 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import type { KeyCheck, ProviderId, ProviderInfo, VisualMode } from "@/api.ts";
-import { finishSetup } from "@/auth.ts";
+import { api, type KeyCheck, type ProviderId, type ProviderInfo, type VisualMode } from "@/api.ts";
 import ModelSelect from "@/components/ModelSelect.vue";
 import { loadSetupStatus, setupStatus } from "@/setup.ts";
 
 const router = useRouter();
 
 const step = ref(1);
-const displayName = ref("");
-const email = ref("");
-const password = ref("");
-const setupToken = ref("");
 
 const providerId = ref<ProviderId>("openrouter");
 const apiKey = ref("");
@@ -31,12 +26,9 @@ const error = ref("");
 
 const providers = computed<ProviderInfo[]>(() => setupStatus.value?.providers ?? []);
 const provider = computed(() => providers.value.find((p) => p.id === providerId.value) ?? null);
-const tokenRequired = computed(() => Boolean(setupStatus.value?.tokenRequired));
 
 const textOptions = computed(() => (keyCheck.value?.textModels ?? []).map((m) => ({ id: m.id, name: m.name, hint: m.acceptsImages ? "vision" : "" })));
 const imageOptions = computed(() => (keyCheck.value?.imageModels ?? []).map((m) => ({ id: m.id, name: m.name })));
-
-const accountReady = computed(() => email.value.includes("@") && password.value.length >= 8 && (!tokenRequired.value || setupToken.value.trim()));
 
 const providerNotes: Record<ProviderId, string> = {
   openrouter: "One key for hundreds of models from many labs, including image models.",
@@ -67,7 +59,7 @@ async function checkKey() {
   keyError.value = "";
   keyCheck.value = null;
   try {
-    const res = await fetch("/api/setup/check-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: providerId.value, apiKey: apiKey.value, setupToken: setupToken.value }) });
+    const res = await fetch("/api/setup/check-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: providerId.value, apiKey: apiKey.value }) });
     const body = (await res.json()) as KeyCheck & { error?: string };
     if (!res.ok || !body.ok) throw new Error(body.error ?? `Check failed (${res.status})`);
     keyCheck.value = body;
@@ -82,9 +74,7 @@ async function submit() {
   submitting.value = true;
   error.value = "";
   try {
-    await finishSetup({
-      setupToken: setupToken.value,
-      admin: { displayName: displayName.value, email: email.value, password: password.value },
+    await api.post("/setup", {
       provider: providerId.value,
       apiKey: apiKey.value,
       textModel: textModel.value,
@@ -113,27 +103,14 @@ onMounted(async () => {
     <div class="setup-box">
       <div class="setup-brand"><img class="setup-mark" src="/brand/icon.svg" alt="" /><span>Slidesmith</span></div>
       <h1 class="setup-title">Set up your Slidesmith server</h1>
-      <p class="setup-sub">This runs once. You create the administrator account and connect an AI provider. You can change everything later in Settings.</p>
+      <p class="setup-sub">Connect an AI provider and choose how pictures are made. You can change everything later in Settings.</p>
 
       <ol class="setup-steps">
-        <li :class="{ active: step === 1, done: step > 1 }">Administrator</li>
-        <li :class="{ active: step === 2, done: step > 2 }">AI provider</li>
-        <li :class="{ active: step === 3 }">Visuals</li>
+        <li :class="{ active: step === 1, done: step > 1 }">AI provider</li>
+        <li :class="{ active: step === 2 }">Visuals</li>
       </ol>
 
       <form v-if="step === 1" class="setup-form" @submit.prevent="step = 2">
-        <label class="field"><span>Your name</span><input v-model="displayName" autocomplete="name" /></label>
-        <label class="field"><span>Email</span><input v-model="email" type="email" autocomplete="email" required /></label>
-        <label class="field"><span>Password (at least 8 characters)</span><input v-model="password" type="password" autocomplete="new-password" minlength="8" required /></label>
-        <label v-if="tokenRequired" class="field">
-          <span>Setup token</span>
-          <input v-model="setupToken" autocomplete="off" required />
-          <small class="muted">The SETUP_TOKEN value from the server's .env file.</small>
-        </label>
-        <div class="setup-actions"><span class="spacer" /><button class="primary" type="submit" :disabled="!accountReady">Next</button></div>
-      </form>
-
-      <form v-else-if="step === 2" class="setup-form" @submit.prevent="step = 3">
         <div class="provider-grid" role="radiogroup" aria-label="AI provider">
           <label v-for="p in providers" :key="p.id" class="provider-option" :class="{ selected: p.id === providerId }">
             <input v-model="providerId" type="radio" name="provider" :value="p.id" />
@@ -158,7 +135,6 @@ onMounted(async () => {
         <label class="field"><span>Style analysis model (needs image input)</span><ModelSelect v-model="styleModel" :options="textOptions" /></label>
 
         <div class="setup-actions">
-          <button type="button" class="ghost" @click="step = 1">Back</button>
           <span class="spacer" />
           <button class="primary" type="submit" :disabled="!textModel || !supervisorModel || !styleModel">Next</button>
         </div>
@@ -179,7 +155,7 @@ onMounted(async () => {
         </label>
         <p v-if="error" class="notice error">{{ error }}</p>
         <div class="setup-actions">
-          <button type="button" class="ghost" @click="step = 2">Back</button>
+          <button type="button" class="ghost" @click="step = 1">Back</button>
           <span class="spacer" />
           <button class="primary" type="submit" :disabled="submitting || (visualMode === 'image' && !imageModel)">{{ submitting ? "Setting up…" : "Finish setup" }}</button>
         </div>

@@ -1,7 +1,7 @@
 import { ref } from "vue";
 import type { ProviderInfo } from "@/api.ts";
 
-export type SetupStatus = { needsSetup: boolean; tokenRequired: boolean; providers: ProviderInfo[] };
+export type SetupStatus = { needsSetup: boolean; providers: ProviderInfo[] };
 
 export const setupStatus = ref<SetupStatus | null>(null);
 

@@ -1,4 +1,3 @@
-import { currentContext } from "../auth/context.ts";
 import { config } from "../config.ts";
 import { requireDeck } from "../deck/store.ts";
 import { canvasSize } from "../layout/geometry.ts";
@@ -11,7 +10,7 @@ type Page = {
   screenshot: (opts: Record<string, unknown>) => Promise<Uint8Array>;
   close: () => Promise<void>;
 };
-type Context = { newPage: () => Promise<Page>; addCookies: (cookies: Record<string, unknown>[]) => Promise<void>; close: () => Promise<void> };
+type Context = { newPage: () => Promise<Page>; close: () => Promise<void> };
 type Browser = { newContext: () => Promise<Context>; close: () => Promise<void> };
 
 let browser: Promise<Browser> | null = null;
@@ -50,8 +49,6 @@ export async function renderSlidePng(deckId: string, slideNumber: number, origin
   if (slideNumber < 1 || slideNumber > deck.slides.length) throw new Error(`Slide ${slideNumber} does not exist`);
   const { w, h } = canvasSize(deck.aspect);
   const context = await (await getBrowser()).newContext();
-  const token = currentContext()?.printToken;
-  if (token) await context.addCookies([{ name: config.auth.cookieName, value: encodeURIComponent(token), url: origin }]);
   const page = await context.newPage();
   try {
     await page.setViewportSize({ width: w, height: h });

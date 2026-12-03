@@ -1,11 +1,11 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { db } from "../src/db/client.ts";
 import { deleteStyle } from "../src/store.ts";
-import { setStarterStylesEnabled } from "../src/style/library.ts";
+import { addStarterStyle, setStarterStylesEnabled } from "../src/style/library.ts";
 import { DEFAULT_PRESET_ID, STYLE_PRESETS } from "../src/style/presets.ts";
 import { validateProfile } from "../src/style/schema.ts";
 import type { StyleMeta } from "../src/types.ts";
-import { call, hasTestDatabase, prepareDatabase, resetDatabase, shutdownDatabase, signUpClient } from "./support/db.ts";
+import { call, hasTestDatabase, prepareDatabase, resetDatabase, shutdownDatabase, localClient } from "./support/db.ts";
 
 describe("style presets", () => {
   test("every preset is a valid profile with a unique id", () => {
@@ -31,9 +31,11 @@ describe.skipIf(!hasTestDatabase)("style library", () => {
 
   const styles = async (cookie: string) => (await (await call("GET", "/api/styles", { cookie })).json()) as StyleMeta[];
 
-  test("a new account starts with the default style from the library", async () => {
+  test("finishing setup adds the default style from the library once", async () => {
     setStarterStylesEnabled(true);
-    const user = await signUpClient("starter@example.com");
+    const user = localClient();
+    await addStarterStyle(user.workspaceId);
+    await addStarterStyle(user.workspaceId);
     const list = await styles(user.cookie);
     created.push(...list.map((s) => s.id));
     expect(list.length).toBe(1);
@@ -41,9 +43,8 @@ describe.skipIf(!hasTestDatabase)("style library", () => {
     expect(list[0]!.status).toBe("analyzed");
   });
 
-  test("the library lists the presets and importing one adds it to the workspace only", async () => {
-    const a = await signUpClient("lib-a@example.com");
-    const b = await signUpClient("lib-b@example.com");
+  test("the library lists the presets and importing one adds it to the workspace", async () => {
+    const a = localClient();
     const library = (await (await call("GET", "/api/styles/library", { cookie: a.cookie })).json()) as { id: string; profile: { palette: unknown } }[];
     expect(library.map((p) => p.id)).toEqual(STYLE_PRESETS.map((p) => p.id));
     const res = await call("POST", "/api/styles/library/midnight", { cookie: a.cookie });
@@ -52,15 +53,13 @@ describe.skipIf(!hasTestDatabase)("style library", () => {
     created.push(meta.id);
     expect(meta.preset).toBe("midnight");
     expect((await styles(a.cookie)).map((s) => s.id)).toEqual([meta.id]);
-    expect(await styles(b.cookie)).toEqual([]);
-    expect((await call("GET", `/api/styles/${meta.id}`, { cookie: b.cookie })).status).toBe(404);
     expect((await call("POST", "/api/styles/library/no-such-style", { cookie: a.cookie })).status).toBe(404);
     const analyze = await call("POST", `/api/styles/${meta.id}/analyze`, { cookie: a.cookie, body: { ai: false } });
     expect(analyze.status).toBe(400);
   });
 
-  test("library styles do not use up the plan's brand style limit and work for new decks", async () => {
-    const user = await signUpClient("lib-limit@example.com");
+  test("library styles work for new decks", async () => {
+    const user = localClient();
     for (const id of ["ocean", "forest", "sunset"]) {
       const res = await call("POST", `/api/styles/library/${id}`, { cookie: user.cookie });
       expect(res.status).toBe(201);

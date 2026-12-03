@@ -1,9 +1,9 @@
 import { STYLE_PRESETS } from "../style/presets.ts";
 import { importPreset } from "../style/library.ts";
-import { chosenModel } from "../auth/users.ts";
+import { requestedModel } from "../workspace/local.ts";
 import { config } from "../config.ts";
 import { beginTracked, type TrackedHandle } from "../jobs/tracked.ts";
-import { collectUploads, fail, fileResponse, HttpError, json, readJsonBody, type AuthedContext } from "../http.ts";
+import { collectUploads, fail, fileResponse, HttpError, json, readJsonBody, type AppContext } from "../http.ts";
 import { registerStyle, styleIdsFor, styleInWorkspace, unregisterStyle } from "../workspace/access.ts";
 import {
   addStyleImageRef,
@@ -30,7 +30,7 @@ function firstUpload(form: FormData): { name: string; data: Blob } | null {
   return collectUploads(form, ["file", "files"])[0] ?? null;
 }
 
-export async function stylesRoute({ req, parts, method: m, identity }: AuthedContext): Promise<Response | null> {
+export async function stylesRoute({ req, parts, method: m, identity }: AppContext): Promise<Response | null> {
   const trackAnalysis = (workspaceId: string): Promise<TrackedHandle> => beginTracked({ workspaceId, userId: identity.user.id, deckId: null, type: "style" });
   const analyzeInBackground = (handle: TrackedHandle, id: string, opts: { ai: boolean; model?: string; reingest?: boolean }) =>
     handle.runInBackground(
@@ -70,7 +70,7 @@ export async function stylesRoute({ req, parts, method: m, identity }: AuthedCon
       return fail(meta.message);
     }
     await registerStyle({ id: meta.id, workspaceId, userId: identity.user.id, name: meta.name });
-    const model = chosenModel(identity, String(form.get("model") ?? ""));
+    const model = requestedModel(String(form.get("model") ?? ""));
     if (job) analyzeInBackground(job, meta.id, { ai, model });
     else processStyle(meta.id, { ai, model });
     return json(meta, 202);
@@ -101,8 +101,8 @@ export async function stylesRoute({ req, parts, method: m, identity }: AuthedCon
     const body = await readJsonBody<{ model?: string; reingest?: boolean; ai?: boolean }>(req, {});
     const ai = aiEnabled(body.ai);
     if (isRunning(id)) throw new HttpError(409, "This style is already being processed");
-    if (ai) analyzeInBackground(await trackAnalysis(workspaceId), id, { ai, model: chosenModel(identity, body.model), reingest: body.reingest });
-    else processStyle(id, { ai, model: chosenModel(identity, body.model), reingest: body.reingest });
+    if (ai) analyzeInBackground(await trackAnalysis(workspaceId), id, { ai, model: requestedModel(body.model), reingest: body.reingest });
+    else processStyle(id, { ai, model: requestedModel(body.model), reingest: body.reingest });
     return json({ ...rec.meta, status: "processing", ai }, 202);
   }
 

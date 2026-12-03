@@ -1,11 +1,10 @@
 import { join, normalize, resolve, sep } from "node:path";
-import { runWithContext } from "./auth/context.ts";
-import { identityForRequest } from "./auth/sessions.ts";
+import { runWithContext } from "./workspace/context.ts";
 import { config } from "./config.ts";
-import { CORS, HttpError, fail, json, type AuthedContext, type RouteContext } from "./http.ts";
-import { authRoute } from "./routes/auth.ts";
+import { CORS, HttpError, fail, json, type AppContext, type RouteContext } from "./http.ts";
 import { decksRoute } from "./routes/decks.ts";
-import { setupRoute, signupBlockedUntilSetup } from "./routes/setup.ts";
+import { setupRoute } from "./routes/setup.ts";
+import { LOCAL_IDENTITY } from "./workspace/local.ts";
 import { jobsRoute } from "./routes/jobs.ts";
 import { onboardingRoute } from "./routes/onboarding.ts";
 import { settingsRoute } from "./routes/settings.ts";
@@ -16,7 +15,6 @@ import { db } from "./db/client.ts";
 import { clientIp, hit } from "./ops/ratelimit.ts";
 import { logLine, recordError } from "./ops/log.ts";
 import { adminRoute } from "./routes/admin.ts";
-import { mailConfigured } from "./mail/mailer.ts";
 import { parseByteRange } from "./util/httpRange.ts";
 
 const webDist = resolve(process.env.WEB_DIST ?? "./web/dist");
@@ -96,20 +94,9 @@ async function route(req: Request, ip: string): Promise<Response> {
   const publicCtx: RouteContext = { req, url, parts, method, ip };
   const setupRes = await setupRoute(publicCtx);
   if (setupRes) return setupRes;
-  if (parts[1] === "auth" && parts[2] === "signup" && (await signupBlockedUntilSetup())) {
-    return json({ error: "This server has not been set up yet. Open the setup page to create the administrator account first.", code: "needs_setup" }, 409);
-  }
-  const authRes = await authRoute(publicCtx);
-  if (authRes) return authRes;
 
-  const current = await identityForRequest(req);
-  if (!current) return fail("Sign in to continue", 401);
-  const ctx: AuthedContext = { ...publicCtx, identity: current.identity };
-  if (mailConfigured() && !current.identity.user.emailVerified && method !== "GET" && method !== "HEAD" && parts[1] !== "onboarding") {
-    return json({ error: "Confirm your email address to continue. We sent you a link when you signed up.", code: "email_not_verified" }, 403);
-  }
-
-  return runWithContext({ userId: current.identity.user.id, workspaceId: current.identity.workspace.id, printToken: current.token }, async () => {
+  const ctx: AppContext = { ...publicCtx, identity: LOCAL_IDENTITY };
+  return runWithContext({ userId: LOCAL_IDENTITY.user.id, workspaceId: LOCAL_IDENTITY.workspace.id }, async () => {
     for (const handler of [adminRoute, onboardingRoute, settingsRoute, stylesRoute, decksRoute, jobsRoute]) {
       const res = await handler(ctx);
       if (res) return res;
@@ -127,7 +114,7 @@ const SECURITY_HEADERS: Record<string, string> = {
 
 function applySecurityHeaders(headers: Headers, requestId: string) {
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
-  if (config.auth.cookieSecure) headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  if (config.appOrigin.startsWith("https://")) headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   headers.set("X-Request-Id", requestId);
 }
 

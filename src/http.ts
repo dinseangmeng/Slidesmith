@@ -1,4 +1,4 @@
-import type { Identity } from "./auth/sessions.ts";
+import type { Identity } from "./workspace/local.ts";
 
 export const CORS = {
   "Access-Control-Allow-Origin": process.env.CORS_ORIGIN ?? "*",
@@ -41,7 +41,7 @@ export function fileResponse(file: Blob) {
 
 export type RouteContext = { req: Request; url: URL; parts: string[]; method: string; ip: string };
 
-export type AuthedContext = RouteContext & { identity: Identity };
+export type AppContext = RouteContext & { identity: Identity };
 
 export const UPLOAD_LIMITS = { files: 12, fileBytes: 60 * 1024 * 1024, totalBytes: 200 * 1024 * 1024 };
 

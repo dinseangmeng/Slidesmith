@@ -20,9 +20,11 @@ cp .env.example .env    # set POSTGRES_PASSWORD and APP_ORIGIN
 docker compose -f deploy/docker-compose.yml up -d --build
 ```
 
-Open `APP_ORIGIN` in a browser. The first visit shows the setup page: create the administrator account, pick an AI provider, paste its key and choose how pictures are made. Nobody can sign up until setup is finished; on a public server also set `SETUP_TOKEN` so only you can finish it.
+Open `APP_ORIGIN` in a browser. The first visit shows the setup page: pick an AI provider, paste its key and choose how pictures are made.
 
-See [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md) for HTTPS, email and backups.
+Slidesmith has no login. Anyone who can open it can use it and spend your AI key, so it listens on `127.0.0.1` only. To use it from other machines, put it behind a VPN or a proxy with a password (see `deploy/Caddyfile.example`).
+
+See [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md) for access, HTTPS and backups.
 
 ## AI providers
 
@@ -61,14 +63,13 @@ Settings live in `.env` (see `.env.example`); keys and models saved on the Setti
 | Variable | Purpose |
 |---|---|
 | `APP_ORIGIN` | Public address of the app |
+| `HOST` | Address the server listens on (default `127.0.0.1`) |
 | `DATABASE_URL` | Postgres connection |
-| `SETUP_TOKEN` | Required on the setup page when set |
 | `AI_PROVIDER`, `OPENROUTER_API_KEY`, `GOOGLE_API_KEY`, `ANTHROPIC_API_KEY`, `RAYU_API_KEY` | AI provider and keys, as an alternative to the setup page |
 | `VISUAL_MODE` | `image` or `svg` |
-| `ADMIN_EMAILS` | Extra administrators (confirmed addresses only) |
-| `RESEND_API_KEY`, `MAIL_FROM` | Email confirmation and password reset |
+| `RESEND_API_KEY`, `MAIL_FROM`, `BACKUP_ALERT_EMAILS` | Email when a backup fails (optional) |
 | `MAX_SLIDES_PER_DECK` | Deck length limit (default 60) |
-| `COOKIE_SECURE`, `TRUST_PROXY` | Set to `true` behind HTTPS |
+| `TRUST_PROXY` | Set to `true` behind a proxy |
 
 ## Command line
 

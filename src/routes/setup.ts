@@ -1,40 +1,13 @@
-import { timingSafeEqual } from "node:crypto";
 import { probeProvider } from "../ai/models.ts";
 import { isProviderId, PROVIDERS, providerSupportsImages, publicProviders } from "../ai/providers.ts";
-import { createSession, sessionCookie } from "../auth/sessions.ts";
-import { checkPassword, cleanDisplayName, insertUserWithWorkspace, normalizeEmail } from "../auth/users.ts";
-import { db, isUniqueViolation } from "../db/client.ts";
 import { HttpError, json, readJsonBody, type RouteContext } from "../http.ts";
 import { hit } from "../ops/ratelimit.ts";
-import { API_KEY_FIELDS, getSettings, updateSettings } from "../settings.ts";
+import { activeApiKey, API_KEY_FIELDS, getSettings, publicSettings, updateSettings } from "../settings.ts";
 import { addStarterStyle } from "../style/library.ts";
-import { publicIdentity } from "./auth.ts";
+import { LOCAL_WORKSPACE_ID } from "../workspace/local.ts";
 
-let signupGuardEnabled = process.env.NODE_ENV !== "test";
-
-export function setSignupGuardEnabled(enabled: boolean) {
-  signupGuardEnabled = enabled;
-}
-
-export async function signupBlockedUntilSetup(): Promise<boolean> {
-  return signupGuardEnabled && (await needsSetup());
-}
-
-export async function needsSetup(): Promise<boolean> {
-  const [row] = await db()`select exists(select 1 from users) as has_users`;
-  return !row?.has_users;
-}
-
-function setupTokenRequired(): boolean {
-  return Boolean(process.env.SETUP_TOKEN?.trim());
-}
-
-function checkSetupToken(given: unknown) {
-  const expected = process.env.SETUP_TOKEN?.trim();
-  if (!expected) return;
-  const a = Buffer.from(typeof given === "string" ? given.trim() : "");
-  const b = Buffer.from(expected);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) throw new HttpError(403, "The setup token is not correct. It is the SETUP_TOKEN value in the server's .env file.");
+export function needsSetup(): boolean {
+  return !getSettings().setupDone && !activeApiKey();
 }
 
 function limited(ip: string): Response | null {
@@ -50,16 +23,15 @@ export async function setupRoute({ req, parts, method: m, ip }: RouteContext): P
   if (parts[1] !== "setup") return null;
 
   if (parts.length === 3 && parts[2] === "status" && m === "GET") {
-    return json({ needsSetup: await needsSetup(), tokenRequired: setupTokenRequired(), providers: publicProviders() });
+    return json({ needsSetup: needsSetup(), providers: publicProviders() });
   }
 
-  if (!(await needsSetup())) return json({ error: "This server is already set up. Sign in instead." }, 409);
+  if (!needsSetup()) return json({ error: "Slidesmith is already set up. Change the AI provider in Settings." }, 409);
   const blocked = limited(ip);
   if (blocked) return blocked;
 
   if (parts.length === 3 && parts[2] === "check-key" && m === "POST") {
     const body = await readJsonBody<Record<string, unknown>>(req, {});
-    checkSetupToken(body.setupToken);
     if (!isProviderId(body.provider)) throw new HttpError(400, "Choose an AI provider");
     const apiKey = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
     if (!apiKey) throw new HttpError(400, "Paste an API key");
@@ -73,33 +45,13 @@ export async function setupRoute({ req, parts, method: m, ip }: RouteContext): P
 
   if (parts.length === 2 && m === "POST") {
     const body = await readJsonBody<Record<string, unknown>>(req, {});
-    checkSetupToken(body.setupToken);
-    const admin = (body.admin ?? {}) as Record<string, unknown>;
-    const email = normalizeEmail(admin.email);
-    const password = checkPassword(admin.password);
-    const displayName = cleanDisplayName(admin.displayName, email);
     if (!isProviderId(body.provider)) throw new HttpError(400, "Choose an AI provider");
     const provider = body.provider;
     const apiKey = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
     const defaults = PROVIDERS[provider].defaults;
     const imageModel = providerSupportsImages(provider) ? modelId(body.imageModel, defaults.imageModel ?? "") : "";
     const visualMode = body.visualMode === "image" && imageModel ? "image" : "svg";
-    const passwordHash = await Bun.password.hash(password);
-
-    let identity;
-    try {
-      identity = await db().begin(async (tx) => {
-        await tx`select pg_advisory_xact_lock(hashtext('slidesmith-setup'))`;
-        const [row] = await tx`select exists(select 1 from users) as has_users`;
-        if (row?.has_users) throw new HttpError(409, "This server is already set up. Sign in instead.");
-        return insertUserWithWorkspace(tx, { email, passwordHash, displayName, emailVerified: true });
-      });
-    } catch (e) {
-      if (isUniqueViolation(e)) throw new HttpError(409, "This server is already set up. Sign in instead.");
-      throw e;
-    }
-
-    const { errors } = updateSettings({
+    const { settings, errors } = updateSettings({
       aiProvider: provider,
       ...(apiKey ? { [API_KEY_FIELDS[provider]]: apiKey } : {}),
       supervisorModel: modelId(body.supervisorModel, defaults.supervisorModel),
@@ -107,11 +59,10 @@ export async function setupRoute({ req, parts, method: m, ip }: RouteContext): P
       textModel: modelId(body.textModel, defaults.textModel),
       imageModel,
       visualMode,
-      adminEmails: [...new Set([...getSettings().adminEmails, email.toLowerCase()])],
+      setupDone: true,
     });
-    const token = await createSession(identity.user.id);
-    await addStarterStyle(identity.workspace.id, identity.user.id);
-    return json({ ...(await publicIdentity(identity)), errors }, 201, { "Set-Cookie": sessionCookie(token) });
+    await addStarterStyle(LOCAL_WORKSPACE_ID);
+    return json({ settings: publicSettings(settings), errors }, 201);
   }
 
   return json({ error: "Not found" }, 404);

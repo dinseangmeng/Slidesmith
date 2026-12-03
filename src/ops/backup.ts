@@ -71,7 +71,7 @@ async function finishRun(id: number, fields: { ok: boolean; name?: string; sizeB
 }
 
 async function alert(subject: string, text: string) {
-  const recipients = [...new Set((process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim()).filter(Boolean))];
+  const recipients = [...new Set((process.env.BACKUP_ALERT_EMAILS ?? "").split(",").map((e) => e.trim()).filter(Boolean))];
   for (const to of recipients) await sendMail({ to, subject: `[Slidesmith] ${subject}`, text });
   console.error(`[backup] ${subject}: ${text}`);
 }

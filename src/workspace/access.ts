@@ -1,4 +1,4 @@
-import { currentContext } from "../auth/context.ts";
+import { currentContext } from "../workspace/context.ts";
 import { db } from "../db/client.ts";
 
 export async function deckInWorkspace(workspaceId: string, deckId: string): Promise<boolean> {

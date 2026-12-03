@@ -1,4 +1,3 @@
-import { db } from "../db/client.ts";
 import { createStyleFromPreset, listStyles } from "../store.ts";
 import type { StyleMeta } from "../types.ts";
 import { registerStyle, styleIdsFor } from "../workspace/access.ts";
@@ -24,13 +23,11 @@ export function setStarterStylesEnabled(on: boolean) {
   starterStyles = on;
 }
 
-export async function addStarterStyle(workspaceId: string, userId: string): Promise<void> {
+export async function addStarterStyle(workspaceId: string): Promise<void> {
   if (!starterStyles) return;
   try {
     if ((await styleIdsFor(workspaceId)).size) return;
-    const [user] = await db()`select created_at > now() - interval '15 minutes' as fresh from users where id = ${userId}`;
-    if (!user?.fresh) return;
-    await importPreset(workspaceId, userId, DEFAULT_PRESET_ID);
+    await importPreset(workspaceId, null, DEFAULT_PRESET_ID);
   } catch (e) {
     console.error(`[styles] could not add the starter style: ${(e as Error).message}`);
   }

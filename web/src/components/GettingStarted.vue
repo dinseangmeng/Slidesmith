@@ -2,17 +2,16 @@
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { api } from "@/api.ts";
-import { emailConfirmationRequired, refreshSession, sessionUser } from "@/auth.ts";
 import Icon from "./Icon.vue";
 import Modal from "./Modal.vue";
 
-type Progress = { emailConfirmed: boolean; hasStyle: boolean; hasDeck: boolean; hasExport: boolean; firstDeckId: string | null; dismissed: boolean };
+type Progress = { hasStyle: boolean; hasDeck: boolean; hasExport: boolean; firstDeckId: string | null; dismissed: boolean };
 
 const router = useRouter();
 const progress = ref<Progress | null>(null);
 const showWelcome = ref(false);
 
-const welcomeKey = computed(() => `ss_welcome_seen_${sessionUser.value?.id ?? ""}`);
+const welcomeKey = computed(() => "sm_welcome_seen");
 
 type Step = { key: string; title: string; text: string; done: boolean; action: string; go: () => void };
 
@@ -20,9 +19,6 @@ const steps = computed<Step[]>(() => {
   const p = progress.value;
   if (!p) return [];
   const list: Step[] = [];
-  if (emailConfirmationRequired.value && !p.emailConfirmed) {
-    list.push({ key: "email", title: "Confirm your email", text: "We sent you a link. Confirming keeps your account safe and unlocks editing.", done: false, action: "Open account", go: () => router.push("/account") });
-  }
   list.push(
     { key: "style", title: "Choose your style", text: "Upload a PowerPoint or PDF you already use, or pick a ready-made style from the library.", done: p.hasStyle, action: "Choose a style", go: () => router.push("/styles?new=1") },
     { key: "deck", title: "Create your first deck", text: "Name it, describe what you need and add your documents. The assistant writes the slides.", done: p.hasDeck, action: "New deck", go: () => router.push("/decks?new=1") },
@@ -67,7 +63,6 @@ async function startFromWelcome() {
 async function dismiss() {
   await api.post("/onboarding").catch(() => {});
   if (progress.value) progress.value.dismissed = true;
-  await refreshSession();
 }
 
 onMounted(load);

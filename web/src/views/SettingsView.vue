@@ -123,7 +123,7 @@ onMounted(load);
     <div class="page-head">
       <div>
         <h1>Settings</h1>
-        <p class="page-sub">Server-wide AI keys and models. Only administrators see this page.</p>
+        <p class="page-sub">AI provider, keys and models for this Slidesmith.</p>
       </div>
       <button class="primary" :disabled="saving || !settings" @click="save">{{ saving ? "Saving…" : "Save changes" }}</button>
     </div>

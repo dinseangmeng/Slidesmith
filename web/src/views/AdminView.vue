@@ -3,8 +3,6 @@ import { onMounted, ref } from "vue";
 import { api } from "@/api.ts";
 
 type Overview = {
-  users: number;
-  new_users_7d: number;
   active_jobs: number;
   failed_jobs_1d: number;
   ai_cost_30d: number;
@@ -12,16 +10,13 @@ type Overview = {
   system: { ai: boolean; libreoffice: boolean; mail: boolean };
   backup: { lastAt: string | null; ok: boolean | null; sizeBytes: number | null; offsite: string | null; error: string | null; restoreTestAt: string | null; restoreTestOk: boolean | null };
 };
-type AdminUser = { id: string; email: string; displayName: string; createdAt: string; emailVerified: boolean; suspended: boolean; workspaceId: string; jobs: number };
-type AdminJob = { id: string; type: string; status: string; error: string | null; aiCost: number; createdAt: string; email: string | null };
+type AdminJob = { id: string; type: string; status: string; error: string | null; aiCost: number; createdAt: string };
 type AdminError = { id: number; createdAt: string; source: string; message: string; stack: string; path: string; requestId: string };
 
-const tab = ref<"overview" | "users" | "jobs" | "errors">("overview");
+const tab = ref<"overview" | "jobs" | "errors">("overview");
 const overview = ref<Overview | null>(null);
-const users = ref<AdminUser[]>([]);
 const jobs = ref<AdminJob[]>([]);
 const errors = ref<AdminError[]>([]);
-const query = ref("");
 const jobFilter = ref("failed");
 const message = ref("");
 const error = ref("");
@@ -38,9 +33,6 @@ async function guard(fn: () => Promise<void>) {
 const loadOverview = () => guard(async () => {
   overview.value = await api.get<Overview>("/admin/overview");
 });
-const loadUsers = () => guard(async () => {
-  users.value = await api.get<AdminUser[]>(`/admin/users?q=${encodeURIComponent(query.value)}`);
-});
 const loadJobs = () => guard(async () => {
   jobs.value = await api.get<AdminJob[]>(`/admin/jobs?status=${jobFilter.value}`);
 });
@@ -52,17 +44,8 @@ function show(next: typeof tab.value) {
   tab.value = next;
   message.value = "";
   if (next === "overview") loadOverview();
-  if (next === "users") loadUsers();
   if (next === "jobs") loadJobs();
   if (next === "errors") loadErrors();
-}
-
-async function toggleSuspend(user: AdminUser) {
-  if (!window.confirm(`${user.suspended ? "Restore" : "Suspend"} ${user.email}?`)) return;
-  await guard(async () => {
-    await api.post(`/admin/users/${user.id}/suspend`, { suspended: !user.suspended });
-    await loadUsers();
-  });
 }
 
 onMounted(loadOverview);
@@ -72,19 +55,18 @@ onMounted(loadOverview);
   <div class="page">
     <div class="page-head">
       <div>
-        <h1>Admin</h1>
-        <p class="page-sub">People, jobs, errors and the health of this installation.</p>
+        <h1>System</h1>
+        <p class="page-sub">Jobs, errors, backups and the health of this installation.</p>
       </div>
     </div>
     <div class="tabs">
-      <button v-for="t in ['overview', 'users', 'jobs', 'errors'] as const" :key="t" :class="{ active: tab === t }" @click="show(t)">{{ t[0]!.toUpperCase() + t.slice(1) }}</button>
+      <button v-for="t in ['overview', 'jobs', 'errors'] as const" :key="t" :class="{ active: tab === t }" @click="show(t)">{{ t[0]!.toUpperCase() + t.slice(1) }}</button>
     </div>
     <p v-if="error" class="notice error">{{ error }}</p>
     <p v-if="message" class="notice info">{{ message }}</p>
 
     <template v-if="tab === 'overview' && overview">
       <div class="tiles">
-        <div class="tile"><span class="tile-value">{{ overview.users }}</span><span class="tile-label">Users ({{ overview.new_users_7d }} new this week)</span></div>
         <div class="tile"><span class="tile-value">{{ overview.active_jobs }}</span><span class="tile-label">Jobs running or queued</span></div>
         <div class="tile"><span class="tile-value">{{ overview.failed_jobs_1d }}</span><span class="tile-label">Failed jobs, 24 hours</span></div>
         <div class="tile"><span class="tile-value">{{ overview.errors_1d }}</span><span class="tile-label">Server errors, 24 hours</span></div>
@@ -111,34 +93,15 @@ onMounted(loadOverview);
       </section>
     </template>
 
-    <template v-if="tab === 'users'">
-      <form class="search" @submit.prevent="loadUsers"><input v-model="query" placeholder="Search by email or name" /><button type="submit">Search</button></form>
-      <table class="table">
-        <thead><tr><th>User</th><th>Jobs</th><th>Joined</th><th /></tr></thead>
-        <tbody>
-          <tr v-for="u in users" :key="u.id">
-            <td>
-              {{ u.email }} <span v-if="!u.emailVerified" class="badge pending">unconfirmed</span> <span v-if="u.suspended" class="badge failed">suspended</span>
-              <div class="muted">{{ u.displayName }}</div>
-            </td>
-            <td>{{ u.jobs }}</td>
-            <td class="muted">{{ new Date(u.createdAt).toLocaleDateString() }}</td>
-            <td class="actions"><button class="small" :class="{ danger: !u.suspended }" @click="toggleSuspend(u)">{{ u.suspended ? "Restore" : "Suspend" }}</button></td>
-          </tr>
-        </tbody>
-      </table>
-    </template>
-
     <template v-if="tab === 'jobs'">
       <div class="search">
         <select v-model="jobFilter" @change="loadJobs"><option value="failed">Failed</option><option value="running">Running</option><option value="queued">Queued</option><option value="succeeded">Succeeded</option><option value="">All</option></select>
       </div>
       <table class="table">
-        <thead><tr><th>Type</th><th>User</th><th>Status</th><th>AI cost</th><th>When</th></tr></thead>
+        <thead><tr><th>Type</th><th>Status</th><th>AI cost</th><th>When</th></tr></thead>
         <tbody>
           <tr v-for="j in jobs" :key="j.id">
             <td>{{ j.type }}<div v-if="j.error" class="muted err">{{ j.error }}</div></td>
-            <td class="muted">{{ j.email }}</td>
             <td><span class="badge" :class="j.status === 'succeeded' ? 'ready' : j.status === 'failed' ? 'failed' : 'processing'">{{ j.status }}</span></td>
             <td>${{ j.aiCost.toFixed(4) }}</td>
             <td class="muted">{{ new Date(j.createdAt).toLocaleString() }}</td>

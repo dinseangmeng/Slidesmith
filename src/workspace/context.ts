@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-export type RequestContext = { userId: string; workspaceId: string; printToken?: string };
+export type RequestContext = { userId: string; workspaceId: string };
 
 const storage = new AsyncLocalStorage<RequestContext>();
 

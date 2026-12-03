@@ -1,8 +1,8 @@
 import { runTracked } from "../jobs/tracked.ts";
-import { chosenModel } from "../auth/users.ts";
+import { requestedModel } from "../workspace/local.ts";
 import { LAYOUT_IDS, type LayoutId } from "../types.ts";
 import { join } from "node:path";
-import { CORS, collectUploads, fail, fileResponse, HttpError, json, readJsonBody, type AuthedContext } from "../http.ts";
+import { CORS, collectUploads, fail, fileResponse, HttpError, json, readJsonBody, type AppContext } from "../http.ts";
 import { agentModeForDeckComments } from "../jobs/handlers.ts";
 import { activeJobType, enqueueJob, latestJobForDeck, requestCancel, requireIdleDeck, type InlineJobType, type JobType } from "../jobs/queue.ts";
 import { deckIdsFor, deckInWorkspace, registerDeck, styleInWorkspace, syncDeckRecord, unregisterDeck } from "../workspace/access.ts";
@@ -107,7 +107,7 @@ function asLayout(v: unknown): LayoutId {
   throw new HttpError(400, `layout must be one of ${LAYOUT_IDS.join(", ")}`);
 }
 
-export async function decksRoute({ req, parts, method: m, identity }: AuthedContext): Promise<Response | null> {
+export async function decksRoute({ req, parts, method: m, identity }: AppContext): Promise<Response | null> {
   if (parts[1] !== "decks") return null;
   const id = parts[2];
   const workspaceId = identity.workspace.id;
@@ -180,7 +180,7 @@ export async function decksRoute({ req, parts, method: m, identity }: AuthedCont
     await registerDeck({ id: deck.id, workspaceId, userId: identity.user.id, title: deck.title, styleId: deck.styleId });
     if (field("quick") === "true") return json({ ...(await seedStarterSlide(deck.id)), running: null }, 201);
     const outline = field("outline") !== "false" && Boolean(config.openrouter.apiKey);
-    if (outline) await queue(deck.id, "outline", { model: chosenModel(identity, field("model")) });
+    if (outline) await queue(deck.id, "outline", { model: requestedModel(field("model")) });
     return json({ ...deck, running: outline ? "outline" : null }, 202);
   }
 
@@ -212,7 +212,7 @@ export async function decksRoute({ req, parts, method: m, identity }: AuthedCont
   if (action === "outline" && m === "POST") {
     requireAi();
     const body = await readJsonBody<{ model?: string; instructions?: string }>(req, {});
-    await queue(id, "outline", { model: chosenModel(identity, body.model), instructions: body.instructions });
+    await queue(id, "outline", { model: requestedModel(body.model), instructions: body.instructions });
     return json({ ...deck, status: "outlining", running: "outline" }, 202);
   }
 
@@ -220,14 +220,14 @@ export async function decksRoute({ req, parts, method: m, identity }: AuthedCont
     requireAi();
     if (!deck.outline.length) return fail("Create an outline first");
     const body = await readJsonBody<{ model?: string; slideIds?: string[] }>(req, {});
-    await queue(id, "write", { model: chosenModel(identity, body.model), slideIds: Array.isArray(body.slideIds) ? body.slideIds : undefined });
+    await queue(id, "write", { model: requestedModel(body.model), slideIds: Array.isArray(body.slideIds) ? body.slideIds : undefined });
     return json({ ...deck, status: "writing", running: "write" }, 202);
   }
 
   if (action === "images" && m === "POST") {
     requireAi();
     const body = await readJsonBody<{ slideIds?: string[]; force?: boolean; model?: string }>(req, {});
-    await queue(id, "images", { slideIds: Array.isArray(body.slideIds) ? body.slideIds : undefined, force: body.force === true, model: chosenModel(identity, body.model) });
+    await queue(id, "images", { slideIds: Array.isArray(body.slideIds) ? body.slideIds : undefined, force: body.force === true, model: requestedModel(body.model) });
     return json({ ...deck, running: "images" }, 202);
   }
 
@@ -281,14 +281,14 @@ export async function decksRoute({ req, parts, method: m, identity }: AuthedCont
       await queue(id, "agent", { mode: "apply-deck-comments", commentIds });
       return json({ ...deck, running: "agent" }, 202);
     }
-    await queue(id, "deck-comments", { commentIds, model: chosenModel(identity, body.model) });
+    await queue(id, "deck-comments", { commentIds, model: requestedModel(body.model) });
     return json({ ...deck, running: "deck-comments" }, 202);
   }
 
   if (action === "comments" && parts[4] === "apply" && m === "POST") {
     requireAi();
     const body = await readJsonBody<{ model?: string }>(req, {});
-    await queue(id, "comments", { model: chosenModel(identity, body.model) });
+    await queue(id, "comments", { model: requestedModel(body.model) });
     return json({ ...deck, running: "comments" }, 202);
   }
 
@@ -349,7 +349,7 @@ export async function decksRoute({ req, parts, method: m, identity }: AuthedCont
       requireAi();
       const body = await readJsonBody<{ instruction?: string; model?: string }>(req, {});
       if (getSettings().useSupervisor) return json(await tracked(id, "regenerate", () => supervisorSlideInstruction(id, slideId, String(body.instruction ?? ""), config.appOrigin)));
-      const slide = await tracked(id, "regenerate", () => regenerateSlide(id, slideId, String(body.instruction ?? ""), { model: chosenModel(identity, body.model) }));
+      const slide = await tracked(id, "regenerate", () => regenerateSlide(id, slideId, String(body.instruction ?? ""), { model: requestedModel(body.model) }));
       return json({ slide });
     }
     if (sub === "comments" && parts[6] === "apply" && m === "POST") {
@@ -357,13 +357,13 @@ export async function decksRoute({ req, parts, method: m, identity }: AuthedCont
       const body = await readJsonBody<{ commentIds?: string[]; model?: string }>(req, {});
       const commentIds = Array.isArray(body.commentIds) ? body.commentIds : undefined;
       if (getSettings().useSupervisor) return json(await tracked(id, "slide-comments", () => supervisorApplySlideComments(id, slideId, { commentIds, origin: config.appOrigin })));
-      const slide = await tracked(id, "slide-comments", () => applySlideComments(id, slideId, { commentIds, model: chosenModel(identity, body.model) }));
+      const slide = await tracked(id, "slide-comments", () => applySlideComments(id, slideId, { commentIds, model: requestedModel(body.model) }));
       return json({ slide });
     }
     if (sub === "layout" && m === "POST") {
       const body = await readJsonBody<{ layout?: string; ai?: boolean; model?: string }>(req, {});
       const layout = asLayout(body.layout);
-      const changeLayout = () => changeSlideLayout(id, slideId, layout, { ai: body.ai, model: chosenModel(identity, body.model) });
+      const changeLayout = () => changeSlideLayout(id, slideId, layout, { ai: body.ai, model: requestedModel(body.model) });
       const usesAi = body.ai !== false && Boolean(config.openrouter.apiKey) && deck.slides.find((s) => s.id === slideId)?.layout !== layout;
       const slide = usesAi ? await tracked(id, "layout", changeLayout) : (await requireIdleDeck(id), await changeLayout());
       return json({ slide });
@@ -372,7 +372,7 @@ export async function decksRoute({ req, parts, method: m, identity }: AuthedCont
       requireAi();
       const body = await readJsonBody<{ instruction?: string; card?: number; model?: string }>(req, {});
       if (!String(body.instruction ?? "").trim()) return fail("instruction is required");
-      await queue(id, "images", { mode: "revise", slideId, instruction: String(body.instruction), card: typeof body.card === "number" ? body.card : null, model: chosenModel(identity, body.model) });
+      await queue(id, "images", { mode: "revise", slideId, instruction: String(body.instruction), card: typeof body.card === "number" ? body.card : null, model: requestedModel(body.model) });
       return json({ ...deck, running: "images" }, 202);
     }
     if (sub === "image" && m === "POST") {

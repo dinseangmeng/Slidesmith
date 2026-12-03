@@ -18,7 +18,6 @@ services:
       DATABASE_URL: postgres://slidesmith:${POSTGRES_PASSWORD}@postgres:5432/slidesmith
       DATA_DIR: /data
       TRUST_PROXY: "true"
-      COOKIE_SECURE: "true"
     volumes:
       - appdata:/data
     ports:

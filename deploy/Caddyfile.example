@@ -1,5 +1,10 @@
 app.example.com {
 	encode gzip
+	# Slidesmith has no login. Keep this password on any server others can reach.
+	# Make the hash with: caddy hash-password
+	basic_auth {
+		you $2a$14$replace.with.the.hash.from.caddy.hash-password
+	}
 	reverse_proxy 127.0.0.1:3030
 	request_body {
 		max_size 300MB

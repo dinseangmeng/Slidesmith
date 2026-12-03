@@ -1,7 +1,7 @@
 import { db } from "../db/client.ts";
-import { fail, json, type AuthedContext } from "../http.ts";
+import { fail, json, type AppContext } from "../http.ts";
 
-export async function onboardingRoute({ parts, method: m, identity }: AuthedContext): Promise<Response | null> {
+export async function onboardingRoute({ parts, method: m, identity }: AppContext): Promise<Response | null> {
   if (parts[1] !== "onboarding") return null;
   const sql = db();
 
@@ -14,7 +14,6 @@ export async function onboardingRoute({ parts, method: m, identity }: AuthedCont
         (select id from decks where workspace_id = ${identity.workspace.id} order by created_at asc limit 1) as first_deck_id,
         (select onboarding_done_at is not null from users where id = ${identity.user.id}) as dismissed`;
     return json({
-      emailConfirmed: identity.user.emailVerified,
       hasStyle: row.styles > 0,
       hasDeck: row.decks > 0,
       hasExport: row.exports > 0,

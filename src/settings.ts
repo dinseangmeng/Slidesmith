@@ -15,7 +15,7 @@ export type Settings = {
   anthropicApiKey: string | null;
   rayuApiKey: string | null;
   visualMode: VisualMode;
-  adminEmails: string[];
+  setupDone: boolean;
   supervisorModel: string;
   useSupervisor: boolean;
   supervisorMaxSteps: number;
@@ -52,7 +52,7 @@ function envDefaults(provider: ProviderId): Settings {
     anthropicApiKey: process.env.ANTHROPIC_API_KEY?.trim() || null,
     rayuApiKey: process.env.RAYU_API_KEY?.trim() || null,
     visualMode: process.env.VISUAL_MODE === "svg" || !models.imageModel ? "svg" : "image",
-    adminEmails: [],
+    setupDone: false,
     supervisorModel: envModel("SUPERVISOR_MODEL") || models.supervisorModel,
     useSupervisor: process.env.USE_SUPERVISOR !== "false",
     supervisorMaxSteps: Math.min(60, Math.max(4, Number(process.env.SUPERVISOR_MAX_STEPS ?? 30) || 30)),
@@ -106,9 +106,7 @@ export function normalizeSettingsPatch(raw: unknown): { patch: Partial<Settings>
     if ((VISUAL_MODES as readonly unknown[]).includes(r.visualMode)) patch.visualMode = r.visualMode as VisualMode;
     else errors.push("visualMode must be image or svg");
   }
-  if ("adminEmails" in r && Array.isArray(r.adminEmails)) {
-    patch.adminEmails = r.adminEmails.filter((e): e is string => typeof e === "string" && e.includes("@")).map((e) => e.trim().toLowerCase());
-  }
+  if ("setupDone" in r && typeof r.setupDone === "boolean") patch.setupDone = r.setupDone;
   if ("imageModel" in r && r.imageModel === "") patch.imageModel = "";
   for (const key of ["supervisorModel", "styleModel", "textModel", "imageModel"] as const) {
     if (key === "imageModel" && r.imageModel === "") continue;
@@ -156,9 +154,7 @@ export function publicSettings(settings = getSettings()): PublicSettings {
   };
 }
 
-export function withoutApiKeys(settings: PublicSettings): PublicSettings {
-  return { ...settings, openrouterApiKey: null, googleApiKey: null, anthropicApiKey: null, rayuApiKey: null, adminEmails: [] };
-}
+
 
 export function updateSettings(raw: unknown): { settings: Settings; errors: string[] } {
   const { patch, errors } = normalizeSettingsPatch(raw);

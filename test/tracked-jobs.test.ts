@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { handle } from "../src/app.ts";
 import { db } from "../src/db/client.ts";
 import { beginTracked } from "../src/jobs/tracked.ts";
-import { call, hasTestDatabase, prepareDatabase, resetDatabase, shutdownDatabase, signUpClient, type Client } from "./support/db.ts";
+import { call, hasTestDatabase, prepareDatabase, resetDatabase, shutdownDatabase, localClient, type Client } from "./support/db.ts";
 
 async function createStyle(client: Client, name: string): Promise<Response> {
   const form = new FormData();
@@ -25,7 +25,7 @@ describe.skipIf(!hasTestDatabase)("styles and tracked jobs", () => {
   beforeAll(prepareDatabase);
   beforeEach(async () => {
     await resetDatabase();
-    alice = await signUpClient("alice@example.com");
+    alice = localClient();
   });
   afterEach(async () => {
     for (const { client, id } of created.splice(0)) {

@@ -36,12 +36,3 @@ export async function sendMail(mail: Mail): Promise<boolean> {
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 }
-
-export function actionMail(to: string, subject: string, intro: string, buttonText: string, url: string, outro: string): Mail {
-  return {
-    to,
-    subject,
-    text: `${intro}\n\n${url}\n\n${outro}`,
-    html: `<p>${escapeHtml(intro)}</p><p><a href="${escapeHtml(url)}">${escapeHtml(buttonText)}</a></p><p style="color:#667">${escapeHtml(outro)}</p>`,
-  };
-}

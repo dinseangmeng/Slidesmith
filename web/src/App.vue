@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { unauthorizedListeners } from "@/api.ts";
-import { api } from "@/api.ts";
-import { clearSession, emailConfirmationRequired, logOut, sessionUser } from "@/auth.ts";
 import Icon from "@/components/Icon.vue";
 
 const route = useRoute();
@@ -14,12 +11,6 @@ const menuOpen = ref(false);
 const routerReady = ref(false);
 router.isReady().then(() => (routerReady.value = true));
 
-unauthorizedListeners.add(clearSession);
-
-watch(sessionUser, (user) => {
-  if (!user && !route.meta.public) router.push({ path: "/login", query: { next: route.fullPath } });
-});
-
 watch(
   () => route.fullPath,
   () => {
@@ -27,43 +18,19 @@ watch(
   },
 );
 
-const links = computed(() => [
+const links = [
   { to: "/decks", label: "Decks", icon: "decks" },
   { to: "/styles", label: "Styles", icon: "styles" },
   { to: "/jobs", label: "Jobs", icon: "jobs" },
-  ...(sessionUser.value?.isAdmin ? [{ to: "/admin", label: "Admin", icon: "usage" }, { to: "/settings", label: "Settings", icon: "settings" }] : []),
-]);
-
-const initials = computed(() => {
-  const name = sessionUser.value?.displayName || sessionUser.value?.email || "?";
-  return name
-    .split(/[\s@._-]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]!.toUpperCase())
-    .join("");
-});
-
-const verifyNote = ref("");
-
-async function resendVerification() {
-  try {
-    const result = await api.post<{ sent: boolean }>("/auth/resend-verification");
-    verifyNote.value = result.sent ? "Link sent. Check your inbox." : "Email sending is not set up yet.";
-  } catch (e) {
-    verifyNote.value = (e as Error).message;
-  }
-}
-
-async function signOut() {
-  await logOut();
-}
+  { to: "/admin", label: "System", icon: "usage" },
+  { to: "/settings", label: "Settings", icon: "settings" },
+];
 </script>
 
 <template>
   <template v-if="!routerReady" />
   <RouterView v-else-if="bare" />
-  <div v-else-if="sessionUser" class="shell" :class="{ compact }">
+  <div v-else class="shell" :class="{ compact }">
     <header class="mobilebar">
       <button class="ghost icon" aria-label="Open menu" @click="menuOpen = true"><Icon name="menu" :size="20" /></button>
       <RouterLink to="/decks" class="brand"><img class="brand-mark" src="/brand/icon.svg" alt="" /><span class="brand-name">Slidesmith</span></RouterLink>
@@ -80,49 +47,14 @@ async function signOut() {
           <span class="nav-label">{{ link.label }}</span>
         </RouterLink>
       </nav>
-      <div class="grow" />
-      <div v-if="sessionUser" class="account">
-        <RouterLink to="/account" class="account-link" title="Account settings">
-        <span class="avatar" :title="sessionUser.email">{{ initials }}</span>
-        <span class="account-text">
-          <span class="account-name">{{ sessionUser.displayName || sessionUser.email }}</span>
-          <span class="account-email">{{ sessionUser.email }}</span>
-        </span>
-        </RouterLink>
-        <button class="ghost icon small signout" title="Sign out" aria-label="Sign out" @click="signOut"><Icon name="logout" :size="17" /></button>
-      </div>
     </aside>
     <main class="main">
-      <div v-if="sessionUser && emailConfirmationRequired && !sessionUser.emailVerified" class="verify-banner">
-        Confirm your email address to keep creating decks. We sent a link to {{ sessionUser.email }}.
-        <button class="small" @click="resendVerification">Send again</button>
-        <span v-if="verifyNote">{{ verifyNote }}</span>
-      </div>
       <RouterView />
     </main>
   </div>
 </template>
 
 <style scoped>
-.verify-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 24px;
-  background: var(--warn-soft);
-  color: var(--warn);
-  border-bottom: 1px solid #f1dcaa;
-  font-size: 13px;
-}
-.account-link {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  flex: 1;
-  color: inherit;
-}
 .sidebar {
   display: flex;
   flex-direction: column;
@@ -181,49 +113,6 @@ async function signOut() {
   background: var(--brand-soft);
   color: var(--brand-ink);
 }
-.grow {
-  flex: 1;
-}
-.account {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 6px 0;
-  border-top: 1px solid var(--border);
-}
-.avatar {
-  width: 34px;
-  height: 34px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: #e3e8fb;
-  color: var(--brand-ink);
-  font-size: 12px;
-  font-weight: 700;
-}
-.account-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  line-height: 1.3;
-}
-.account-name,
-.account-email {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.account-name {
-  font-weight: 600;
-  font-size: 13px;
-}
-.account-email {
-  font-size: 11.5px;
-  color: var(--muted);
-}
 .mobilebar {
   display: none;
 }
@@ -239,9 +128,7 @@ async function signOut() {
   padding: 4px 0 14px;
 }
 .compact .brand-name,
-.compact .nav-label,
-.compact .account-text,
-.compact .signout {
+.compact .nav-label {
   display: none;
 }
 .compact .nav {
@@ -249,10 +136,6 @@ async function signOut() {
 }
 .compact .nav-link {
   justify-content: center;
-  padding: 0;
-}
-.compact .account {
-  border-top: none;
   padding: 0;
 }
 
@@ -286,9 +169,7 @@ async function signOut() {
     transform: none;
   }
   .compact .brand-name,
-  .compact .nav-label,
-  .compact .account-text,
-  .compact .signout {
+  .compact .nav-label {
     display: revert;
   }
   .compact .nav-link {

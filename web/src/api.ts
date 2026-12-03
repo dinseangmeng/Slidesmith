@@ -38,8 +38,6 @@ export type PublicSettings = {
 export type TextModel = { id: string; name: string; acceptsImages: boolean; contextLength: number | null; pricing: Record<string, string> };
 export type ImageModel = { id: string; name: string; description: string; acceptsImages: boolean; supportedParameters: Record<string, unknown> };
 
-export const unauthorizedListeners = new Set<() => void>();
-
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -59,7 +57,6 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const res = await fetch(`/api${path}`, init);
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
-  if (res.status === 401 && !path.startsWith("/auth/")) for (const listener of unauthorizedListeners) listener();
   if (!res.ok) throw new ApiError(res.status, (data && data.error) || `${res.status} ${res.statusText}`);
   return data as T;
 }

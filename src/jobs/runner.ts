@@ -1,11 +1,9 @@
 import { requestStop } from "../agent/supervisor.ts";
-import { runWithContext } from "../auth/context.ts";
-import { createSession, deleteSession } from "../auth/sessions.ts";
+import { runWithContext } from "../workspace/context.ts";
 import { getDeck, onDeckEvent } from "../deck/store.ts";
 import { jobHandlers } from "./handlers.ts";
 import { finishJob, isCancelRequested, saveProgress, type JobRecord, type WorkerJobType } from "./queue.ts";
 
-const PRINT_SESSION_MS = 30 * 60_000;
 const PROGRESS_THROTTLE_MS = 700;
 const CANCEL_POLL_MS = 1500;
 
@@ -30,11 +28,10 @@ export async function runJob(job: JobRecord): Promise<void> {
       .then((requested) => requested && requestStop(deckId))
       .catch(() => {});
   }, CANCEL_POLL_MS);
-  const printToken = job.userId ? await createSession(job.userId, PRINT_SESSION_MS) : undefined;
   try {
     const handler = jobHandlers[job.type as WorkerJobType];
     if (!handler) throw new Error(`No worker handler for ${job.type}`);
-    const outcome = await runWithContext({ userId: job.userId ?? "", workspaceId: job.workspaceId, printToken }, () => handler({ ...job, deckId }));
+    const outcome = await runWithContext({ userId: job.userId ?? "", workspaceId: job.workspaceId }, () => handler({ ...job, deckId }));
     const costAfter = (await getDeck(deckId).catch(() => null))?.usage.cost ?? costBefore;
     const aiCost = Math.max(0, costAfter - costBefore);
     await finishJob(job.id, { result: outcome.result, aiCost });
@@ -45,6 +42,5 @@ export async function runJob(job: JobRecord): Promise<void> {
   } finally {
     offEvents();
     clearInterval(cancelTimer);
-    if (printToken) await deleteSession(printToken).catch(() => {});
   }
 }

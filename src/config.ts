@@ -5,16 +5,10 @@ import { activeApiKey, getSettings } from "./settings.ts";
 export const config = {
   dataDir: resolve(process.env.DATA_DIR ?? "./data"),
   port: Number(process.env.PORT ?? 3030),
+  host: process.env.HOST?.trim() || "127.0.0.1",
   databaseUrl: process.env.DATABASE_URL ?? "",
   appOrigin: (process.env.APP_ORIGIN ?? `http://localhost:${Number(process.env.PORT ?? 3030)}`).replace(/\/$/, ""),
   trustProxy: process.env.TRUST_PROXY === "true",
-  adminEmails: (process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean),
-  auth: {
-    cookieName: "sm_session",
-    sessionTtlDays: Number(process.env.SESSION_TTL_DAYS ?? 30),
-    cookieSecure: process.env.COOKIE_SECURE === "true",
-    minPasswordLength: 8,
-  },
   mail: {
     resendApiKey: process.env.RESEND_API_KEY ?? "",
     from: process.env.MAIL_FROM ?? "",

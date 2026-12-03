@@ -8,7 +8,7 @@ import { jobHandlers } from "../src/jobs/handlers.ts";
 import { activeJobType, claimNextJob, enqueueJob, failStaleJobs, getJob, requestCancel } from "../src/jobs/queue.ts";
 import { runJob } from "../src/jobs/runner.ts";
 import { registerDeck } from "../src/workspace/access.ts";
-import { hasTestDatabase, prepareDatabase, resetDatabase, shutdownDatabase, signUpClient, type Client } from "./support/db.ts";
+import { hasTestDatabase, prepareDatabase, resetDatabase, shutdownDatabase, localClient, type Client } from "./support/db.ts";
 
 const suffix = crypto.randomUUID().slice(0, 8);
 const deckIds = [`jobs-test-a-${suffix}`, `jobs-test-b-${suffix}`, `jobs-test-c-${suffix}`];
@@ -19,7 +19,7 @@ describe.skipIf(!hasTestDatabase)("job queue", () => {
   beforeAll(prepareDatabase);
   beforeEach(async () => {
     await resetDatabase();
-    owner = await signUpClient("jobs@example.com");
+    owner = localClient();
     for (const id of deckIds) {
       await mkdir(deckDir(id), { recursive: true });
       await Bun.write(join(deckDir(id), "deck.json"), JSON.stringify(normalizeStoredDeck({ id, title: id, styleId: "s" })));
@@ -100,24 +100,18 @@ describe.skipIf(!hasTestDatabase)("job queue", () => {
     }
   });
 
-  test("the job runs inside its workspace context and cleans up its print session", async () => {
+  test("the job runs inside its workspace context", async () => {
     const original = jobHandlers.export;
-    let seen: { workspaceId?: string; printToken?: string } = {};
+    let seen: { workspaceId?: string } = {};
     jobHandlers.export = async () => {
-      const { currentContext } = await import("../src/auth/context.ts");
-      seen = { workspaceId: currentContext()?.workspaceId, printToken: currentContext()?.printToken };
-      const [count] = await db()`select count(*)::int as n from sessions`;
-      return { result: { sessionsDuringJob: count.n } };
+      const { currentContext } = await import("../src/workspace/context.ts");
+      seen = { workspaceId: currentContext()?.workspaceId };
+      return { result: null };
     };
     try {
       await enqueue(deckIds[0]!, "export", { format: "pptx" });
       await runJob((await claimNextJob())!);
       expect(seen.workspaceId).toBe(owner.workspaceId);
-      expect(seen.printToken).toBeTruthy();
-      const [row] = await db()`select result from jobs`;
-      expect(row.result.sessionsDuringJob).toBe(2);
-      const [after] = await db()`select count(*)::int as n from sessions`;
-      expect(after.n).toBe(1);
     } finally {
       jobHandlers.export = original;
     }

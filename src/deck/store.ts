@@ -1,6 +1,6 @@
 import { basename, extname, join, normalize, sep } from "node:path";
 import { mkdir, readdir, rename, rm } from "node:fs/promises";
-import { currentContext } from "../auth/context.ts";
+import { currentContext } from "../workspace/context.ts";
 import { config } from "../config.ts";
 import { HttpError } from "../http.ts";
 import { getStyle } from "../store.ts";

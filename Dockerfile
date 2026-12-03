@@ -8,6 +8,7 @@ RUN bunx vite build
 
 FROM oven/bun:1.3
 ENV NODE_ENV=production \
+    HOST=0.0.0.0 \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
     WEB_DIST=/app/web/dist \
     DATA_DIR=/data

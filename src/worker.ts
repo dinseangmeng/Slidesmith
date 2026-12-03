@@ -1,9 +1,9 @@
 import { config } from "./config.ts";
 import { closeDb } from "./db/client.ts";
 import { migrate } from "./db/migrate.ts";
+import { ensureLocalWorkspace } from "./workspace/local.ts";
 import { claimNextJob, failStaleJobs } from "./jobs/queue.ts";
 import { runJob } from "./jobs/runner.ts";
-import { deleteExpiredSessions } from "./auth/sessions.ts";
 import { recordError } from "./ops/log.ts";
 
 process.on("unhandledRejection", (reason) => {
@@ -29,21 +29,18 @@ async function tick() {
 
 async function main() {
   await migrate();
+  await ensureLocalWorkspace();
   const stale = await failStaleJobs();
   if (stale) console.log(`[worker] marked ${stale} interrupted job(s) as failed`);
   console.log(`[worker] started, concurrency ${config.worker.concurrency}`);
   const loop = setInterval(() => {
     tick().catch((e) => console.error(`[worker] poll failed: ${(e as Error).message}`));
   }, config.worker.pollMs);
-  const cleanup = setInterval(() => {
-    deleteExpiredSessions().catch(() => {});
-  }, 3_600_000);
 
   const shutdown = async () => {
     if (stopping) return;
     stopping = true;
     clearInterval(loop);
-    clearInterval(cleanup);
     console.log("[worker] stopping, waiting for running jobs");
     await Promise.allSettled([...running]);
     await closeDb();
