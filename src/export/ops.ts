@@ -2,11 +2,11 @@ import type { FreeElement, Slide } from "../deck/types.ts";
 import { decorFill, resolveColor, seriesColors, slideBackground, slideColors, weightValue, type SlideColors } from "../layout/colors.ts";
 import { boxes, cardInnerBoxes, type DecorShape, timelineBoxes, toInches, type Align, type Aspect, type Box, type SlideGeometry } from "../layout/geometry.ts";
 import { hasKhmer, LINE_HEIGHT, splitScriptRuns } from "../layout/text.ts";
-import type { StyleProfile } from "../types.ts";
+import type { BulletGlyph, StyleProfile } from "../types.ts";
 
 export type Run = { text: string; fontFace: string; lang?: string };
 
-export type Paragraph = { runs: Run[]; bullet?: "bullet" | "number"; numberAt?: number; bold?: boolean; color?: string; sizeScale?: number; spaceAfterPt?: number };
+export type Paragraph = { runs: Run[]; bullet?: "bullet" | "number"; bulletGlyph?: BulletGlyph; numberAt?: number; bold?: boolean; color?: string; sizeScale?: number; spaceAfterPt?: number };
 
 export type TextOp = {
   kind: "text";
@@ -80,8 +80,9 @@ export function runsFor(text: string, role: "heading" | "body", fonts: Fonts, up
   });
 }
 
-function lineMultiple(texts: (string | null | undefined)[]): number {
-  return Math.round(((texts.some((t) => hasKhmer(t)) ? LINE_HEIGHT.khmer : LINE_HEIGHT.latin) / BROWSER_SINGLE_LINE) * 100) / 100;
+function lineMultiple(texts: (string | null | undefined)[], measured = 0): number {
+  const base = measured > 0 ? measured : texts.some((t) => hasKhmer(t)) ? LINE_HEIGHT.khmer : LINE_HEIGHT.latin;
+  return Math.round((base / BROWSER_SINGLE_LINE) * 100) / 100;
 }
 
 export function buildSlidePlan(slide: Slide, profile: StyleProfile, aspect: Aspect, assets: PlanAssets, pageNumber: number | null = null): SlidePlan {
@@ -115,7 +116,7 @@ export function buildSlidePlan(slide: Slide, profile: StyleProfile, aspect: Aspe
       valign: o.valign ?? "top",
       bold: o.bold ?? false,
       italic: o.italic ?? false,
-      lineSpacingMultiple: lineMultiple([value]),
+      lineSpacingMultiple: lineMultiple([value], g.bodyLineHeight),
       shrink: !hasFit,
     });
   };
@@ -125,7 +126,11 @@ export function buildSlidePlan(slide: Slide, profile: StyleProfile, aspect: Aspe
     const fontSize = size(key, base);
     const paragraphs: Paragraph[] = [];
     if (o.heading?.text) paragraphs.push({ runs: runsFor(o.heading.text, "heading", fonts), bold: true, color: o.heading.color, sizeScale: 1.15, spaceAfterPt: Math.round(fontSize * 0.4) });
-    items.forEach((item, i) => paragraphs.push({ runs: runsFor(item, "body", fonts), bullet: o.numbered ? "number" : "bullet", numberAt: o.numbered ? i + 1 : undefined, spaceAfterPt: Math.round(fontSize * 0.45) }));
+    const marker = o.numbered ? "number" : "bullet";
+    const glyph = o.numbered ? "number" : g.bulletGlyph;
+    items.forEach((item, i) =>
+      paragraphs.push({ runs: runsFor(item, "body", fonts), bullet: glyph === "none" ? undefined : marker, bulletGlyph: glyph, numberAt: o.numbered ? i + 1 : undefined, spaceAfterPt: Math.round(fontSize * 0.45) }),
+    );
     ops.push({
       kind: "text",
       key,
@@ -137,7 +142,7 @@ export function buildSlidePlan(slide: Slide, profile: StyleProfile, aspect: Aspe
       valign: "top",
       bold: false,
       italic: false,
-      lineSpacingMultiple: lineMultiple([...items, o.heading?.text]),
+      lineSpacingMultiple: lineMultiple([...items, o.heading?.text], g.bodyLineHeight),
       shrink: !hasFit,
     });
   };

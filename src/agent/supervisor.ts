@@ -16,6 +16,9 @@ const stopControllers = new Map<string, AbortController>();
 class StoppedByAuthor extends Error {}
 
 const MAX_EMPTY_REPLIES = 3;
+const MAX_AUTO_CONTINUATIONS = 4;
+const STEP_LIMIT_CONTINUE_PROMPT =
+  "You are still working: the step limit was only a checkpoint, so keep going. Continue the task from where you stopped without repeating finished steps, then give the final answer to the author.";
 const TOOL_TIMEOUT_MS = 600_000;
 const FORCE_RELEASE_AFTER_STOP_MS = 15_000;
 const TOOL_RESULT_CHARS = 1_000_000;
@@ -109,6 +112,18 @@ function shortArgs(args: Record<string, unknown>): string {
 
 export type AgentResult = { answer: string; steps: string[]; changedSlides: string[] };
 
+export type StepCheckpoint = { continue: true; continuations: number; budget: number; message: "" } | { continue: false; continuations: number; budget: number; message: string };
+
+export function stepCheckpoint(input: { maxSteps: number; continuations: number; autoContinue: boolean }): StepCheckpoint {
+  const budget = input.maxSteps * (input.continuations + 1);
+  if (!input.autoContinue) return { continue: false, continuations: input.continuations, budget, message: "I reached my step limit before finishing. Tell me to continue if you want me to keep going." };
+  if (input.continuations >= MAX_AUTO_CONTINUATIONS) {
+    return { continue: false, continuations: input.continuations, budget, message: `I stopped after ${budget} steps before finishing. Tell me to continue if you want me to keep going.` };
+  }
+  const continuations = input.continuations + 1;
+  return { continue: true, continuations, budget: input.maxSteps * (continuations + 1), message: "" };
+}
+
 export async function runSupervisor(deckId: string, input: { message: string; attachments?: string[]; origin?: string; context?: string }): Promise<AgentResult> {
   return runDeckJob(deckId, "agent", async () => {
     stopRequests.delete(deckId);
@@ -152,9 +167,12 @@ export async function runSupervisor(deckId: string, input: { message: string; at
     let answer = "";
     let emptyReplies = 0;
     let replyTokens = BASE_REPLY_TOKENS;
+    let continuations = 0;
+    const synthetic: AgentMessage[] = [];
 
     try {
-      for (let step = 0; step < settings.supervisorMaxSteps; step++) {
+      let budget = settings.supervisorMaxSteps;
+      for (let step = 0; step < budget; step++) {
         if (stopRequests.has(deckId)) {
           answer = "Stopped by the author.";
           break;
@@ -211,7 +229,19 @@ export async function runSupervisor(deckId: string, input: { message: string; at
           messages.push({ role: "tool", tool_call_id: call.id, content: content.slice(0, TOOL_RESULT_CHARS) });
         }
         if (images.length) messages.push({ role: "user", content: images });
-        if (step === settings.supervisorMaxSteps - 1) answer = "I reached my step limit before finishing. Tell me to continue if you want me to keep going.";
+        if (step === budget - 1) {
+          const next = stepCheckpoint({ maxSteps: settings.supervisorMaxSteps, continuations, autoContinue: settings.supervisorAutoContinue });
+          if (!next.continue) {
+            answer = next.message;
+            break;
+          }
+          continuations = next.continuations;
+          budget = next.budget;
+          emit("step", `Continuing past ${settings.supervisorMaxSteps} steps (${continuations}/${MAX_AUTO_CONTINUATIONS})…`);
+          const nudge: AgentMessage = { role: "user", content: STEP_LIMIT_CONTINUE_PROMPT };
+          synthetic.push(nudge);
+          messages.push(nudge);
+        }
       }
     } catch (e) {
       if (e instanceof StoppedByAuthor || stopController.signal.aborted) answer = "Stopped by the author.";
@@ -227,7 +257,7 @@ export async function runSupervisor(deckId: string, input: { message: string; at
 
     if (!messages.some((m) => m.role === "assistant" && m.content === answer)) messages.push({ role: "assistant", content: answer });
     emit("assistant", answer);
-    stored.messages = messages.filter((m) => m.role !== "system");
+    stored.messages = messages.filter((m) => m.role !== "system" && !synthetic.includes(m));
     await progressWrite;
     await saveConversation(deckId, stored);
     const deck = await requireDeck(deckId);

@@ -1,5 +1,6 @@
 import { db } from "../db/client.ts";
 import { fail, json, type AppContext } from "../http.ts";
+import { workerAlive } from "../jobs/heartbeat.ts";
 import { mailConfigured } from "../mail/mailer.ts";
 import { activeApiKey } from "../settings.ts";
 import { findSoffice } from "../util/exec.ts";
@@ -33,7 +34,7 @@ export async function adminRoute({ url, parts, method: m }: AppContext): Promise
         restoreTestAt: lastRestore?.finished_at ?? null,
         restoreTestOk: lastRestore ? Boolean(lastRestore.ok) : null,
       },
-      system: { ai: Boolean(activeApiKey()), libreoffice: Boolean(findSoffice()), mail: mailConfigured() },
+      system: { ai: Boolean(activeApiKey()), libreoffice: Boolean(findSoffice()), mail: mailConfigured(), worker: await workerAlive() },
     });
   }
 

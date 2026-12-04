@@ -9,6 +9,8 @@ docker compose -f deploy/docker-compose.yml up -d --build
 
 The compose file starts Postgres, the web process and one worker. Then open `APP_ORIGIN` in a browser: the setup page connects the AI provider. Migrations run when the app starts. Check it with `curl $APP_ORIGIN/api/health` and `docker compose -f deploy/docker-compose.yml logs app`.
 
+Long work (outlines, slides, images, exports, the assistant) only runs when a job worker is alive; the System page shows its state, and the deck pages warn when it is missing. The compose file already runs one. If you run the server alone with `bun src/server.ts` it starts the worker inside the same process; set `SLIDESMITH_WORKER_IN_PROCESS=0` to keep it separate as before. The worker stops a job whose owner has not sent a heartbeat for 15 seconds, so a crashed container does not leave a deck stuck on "Assistant is working…".
+
 ## Checklist
 
 | Item | Notes |

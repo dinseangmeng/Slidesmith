@@ -36,7 +36,12 @@ const { size, overflow, fit } = useFit(
 );
 
 const editable = computed(() => ctx.editable.value);
-const lineHeight = computed(() => (props.items.some(hasKhmer) || hasKhmer(props.heading) ? LINE_HEIGHT.khmer : LINE_HEIGHT.latin));
+const glyph = computed(() => (props.numbered ? "number" : ctx.geometry.value.bulletGlyph));
+const lineHeight = computed(() => {
+  const measured = ctx.geometry.value.bodyLineHeight;
+  if (props.items.length >= 2 && measured > 0) return measured;
+  return props.items.some(hasKhmer) || hasKhmer(props.heading) ? LINE_HEIGHT.khmer : LINE_HEIGHT.latin;
+});
 const shown = computed(() => (props.items.length || !editable.value ? props.items : [""]));
 
 function focusItem(i: number) {
@@ -106,7 +111,7 @@ function onHeadingBlur(e: FocusEvent) {
         @keydown.enter.prevent="($event.target as HTMLElement).blur()"
       />
       <ul ref="list" :class="{ numbered }">
-        <li v-for="(item, i) in shown" :key="i" :style="{ '--bullet': bulletColor }">
+        <li v-for="(item, i) in shown" :key="i" :class="{ dash: glyph === 'dash', bare: glyph === 'none' }" :style="{ '--bullet': bulletColor }">
           <span class="marker">{{ numbered ? `${i + 1}.` : "" }}</span>
           <span
             v-plain="item"
@@ -163,6 +168,17 @@ ul:not(.numbered) .marker::before {
   height: 0.42em;
   border-radius: 50%;
   background: var(--bullet, currentColor);
+}
+ul li.dash .marker::before {
+  content: "–";
+  background: none;
+  width: auto;
+  height: auto;
+  top: 0;
+  font-weight: 700;
+}
+ul li.bare .marker {
+  display: none;
 }
 ul.numbered .marker {
   width: 1.4em;

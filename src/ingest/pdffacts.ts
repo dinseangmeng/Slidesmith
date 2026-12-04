@@ -7,6 +7,7 @@ import { canonicalFamily, isKhmerFamily, parsePdfFontName } from "../util/fonts.
 import { readPnmFile } from "../util/pnm.ts";
 import { encodePng, rasterToRgba } from "../util/png.ts";
 import { aspectLabel } from "./pptx.ts";
+import { pdfPageLayouts } from "./layoutfacts.ts";
 import { pickPages } from "./pdf.ts";
 import type { FileFacts } from "../types.ts";
 
@@ -176,12 +177,14 @@ export async function extractPdfFacts(opts: {
   prefix: string;
 }): Promise<FileFacts> {
   const hasKhmer = opts.pageTexts.some((t) => KHMER.test(t));
-  const [slideSize, fonts, usedColors, logos] = await Promise.all([
+  const [slideSize, fonts, usedColors, logos, layouts] = await Promise.all([
     pageSize(opts.pdf),
     fontUsage(opts.pdf, opts.totalPages, hasKhmer),
     measureColors(opts.pdf, opts.samplePages),
     logoCandidates(opts.pdf, opts.totalPages, opts.mediaDir, opts.prefix),
+    pdfPageLayouts(opts.pdf).catch(() => []),
   ]);
+  const wanted = new Set(opts.samplePages);
   return {
     origin: "pdf",
     colorSource: "pixels",
@@ -193,6 +196,7 @@ export async function extractPdfFacts(opts: {
     layoutUsage: [],
     slideLayouts: [],
     slideTexts: [],
+    pageLayouts: layouts.filter((_, i) => wanted.has(i + 1)),
     logoCandidates: logos,
   };
 }

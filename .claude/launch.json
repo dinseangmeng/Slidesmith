@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "slidesmith", "runtimeExecutable": "bun", "runtimeArgs": ["src/server.ts"], "port": 3030 },
+    { "name": "slidesmith-dev", "runtimeExecutable": "bun", "runtimeArgs": ["scripts/dev.ts"], "port": 5173 }
+  ]
+}

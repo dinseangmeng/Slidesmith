@@ -8,6 +8,11 @@ export type ChatJsonResult = { data: unknown; raw: string; model: string; usage:
 
 const MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
 
+export function visionReadable(path: string): boolean {
+  const ext = path.split(".").pop()?.toLowerCase() ?? "";
+  return Boolean(MIME[ext]);
+}
+
 export async function imageDataUrl(path: string): Promise<string> {
   const ext = path.split(".").pop()!.toLowerCase();
   const mime = MIME[ext];

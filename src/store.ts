@@ -96,6 +96,7 @@ export async function processStyle(id: string, opts: { ai: boolean; model?: stri
   try {
     let meta = await updateMeta(id, { status: "processing", error: null });
     let ingest = opts.reingest ? null : await readJson<IngestedFile[]>(join(dir, "ingest.json"));
+    if (ingest && !hasPageGeometry(ingest)) ingest = null;
     if (!ingest) {
       await rm(join(dir, "pages"), { recursive: true, force: true });
       await rm(join(dir, "media"), { recursive: true, force: true });
@@ -145,13 +146,23 @@ export async function listStyles(): Promise<StyleMeta[]> {
   return metas.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
+function hasPageGeometry(ingest: IngestedFile[]): boolean {
+  return ingest.every((f) => !f.facts || f.facts.pageLayouts?.length);
+}
+
+function normalizeStoredProfile(raw: StyleProfile | null): StyleProfile | null {
+  if (!raw) return null;
+  if (raw.rules) return raw;
+  return { ...validateProfile(raw).profile, name: raw.name } as StyleProfile;
+}
+
 export async function getStyle(id: string): Promise<StyleRecord | null> {
   const dir = styleDir(id);
   const meta = await readJson<StyleMeta>(join(dir, "meta.json"));
   if (!meta) return null;
   return {
     meta,
-    profile: await readJson<StyleProfile>(join(dir, "profile.json")),
+    profile: normalizeStoredProfile(await readJson<StyleProfile>(join(dir, "profile.json"))),
     ingest: await readJson<IngestedFile[]>(join(dir, "ingest.json")),
   };
 }

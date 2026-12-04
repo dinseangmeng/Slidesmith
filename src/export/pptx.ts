@@ -50,8 +50,10 @@ function textItems(op: TextOp): PptxGenJS.TextProps[] {
       if (p.color) options.color = hex(p.color);
       if (p.sizeScale) options.fontSize = Math.round(op.fontSize * p.sizeScale);
       if (ri === 0) {
-        if (p.bullet === "bullet") options.bullet = { indent: Math.max(12, Math.round(op.fontSize * 0.9)) };
-        else if (p.bullet === "number") options.bullet = { type: "number", numberStartAt: p.numberAt ?? 1, indent: Math.max(16, Math.round(op.fontSize * 1.3)) };
+        if (p.bullet === "bullet") {
+          const code = p.bulletGlyph === "dash" ? "2013" : "2022";
+          options.bullet = { characterCode: code, indent: Math.max(12, Math.round(op.fontSize * 0.9)) };
+        } else if (p.bullet === "number") options.bullet = { type: "number", numberStartAt: p.numberAt ?? 1, indent: Math.max(16, Math.round(op.fontSize * 1.3)) };
         if (p.spaceAfterPt) options.paraSpaceAfter = p.spaceAfterPt;
       }
       if (ri === runs.length - 1 && pi < op.paragraphs.length - 1) options.breakLine = true;

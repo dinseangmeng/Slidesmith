@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { CORS, collectUploads, fail, fileResponse, HttpError, json, readJsonBody, type AppContext } from "../http.ts";
 import { agentModeForDeckComments } from "../jobs/handlers.ts";
 import { activeJobType, enqueueJob, latestJobForDeck, requestCancel, requireIdleDeck, type InlineJobType, type JobType } from "../jobs/queue.ts";
+import { workerAlive } from "../jobs/heartbeat.ts";
 import { deckIdsFor, deckInWorkspace, registerDeck, styleInWorkspace, syncDeckRecord, unregisterDeck } from "../workspace/access.ts";
 import { config } from "../config.ts";
 import { applySlideComments, changeSlideLayout, regenerateSlide } from "../deck/generate.ts";
@@ -41,7 +42,7 @@ function sse(req: Request, id: string, initial: unknown): Response {
         }
       };
       send("hello", initial);
-      const seen = { deckStamp: 0, agentStamp: 0, agentCount: -1, jobKey: "", progressKey: "" };
+      const seen = { deckStamp: 0, agentStamp: 0, agentCount: -1, jobKey: "", progressKey: "", workerAlive: null as boolean | null };
       let polling = false;
       const poll = async () => {
         if (polling) return;
@@ -61,6 +62,12 @@ function sse(req: Request, id: string, initial: unknown): Response {
             const progressKey = `${job.id}:${job.progress.stage}:${job.progress.done}/${job.progress.total}`;
             if (progressKey !== seen.progressKey && (job.status === "running" || job.status === "queued")) send("progress", { type: "progress", ...job.progress });
             seen.progressKey = progressKey;
+          }
+          const pending = job?.status === "queued" || job?.status === "running";
+          const alive = pending ? await workerAlive() : true;
+          if (alive !== seen.workerAlive) {
+            seen.workerAlive = alive;
+            send("worker", { type: "worker", alive });
           }
 
           const agentStamp = Bun.file(join(deckDir(id), "agent.json")).lastModified;
@@ -122,7 +129,8 @@ export async function decksRoute({ req, parts, method: m, identity }: AppContext
     const owned = await deckIdsFor(workspaceId);
     const decks = (await listDecks()).filter((d) => owned.has(d.id));
     const jobs = await Promise.all(decks.map((d) => activeJobType(d.id)));
-    return json(decks.map((d, i) => ({ ...d, running: jobs[i] })));
+    const alive = await workerAlive();
+    return json(decks.map((d, i) => ({ ...d, running: jobs[i], workerAlive: alive })));
   }
 
   if (id === "plan" && parts.length === 3 && m === "POST") {
@@ -190,11 +198,11 @@ export async function decksRoute({ req, parts, method: m, identity }: AppContext
   if (!deck) return fail("Deck not found", 404);
 
   if (parts.length === 3) {
-    if (m === "GET") return json({ ...deck, running: await activeJobType(id) });
+    if (m === "GET") return json({ ...deck, running: await activeJobType(id), workerAlive: await workerAlive() });
     if (m === "PUT") {
       const { deck: saved, issues } = await saveDeck(id, await readJsonBody(req, {}));
       await syncDeckRecord(id, { title: saved.title });
-      return json({ deck: { ...saved, running: await activeJobType(id) }, issues });
+      return json({ deck: { ...saved, running: await activeJobType(id), workerAlive: await workerAlive() }, issues });
     }
     if (m === "DELETE") {
       await requireIdleDeck(id);
@@ -207,7 +215,7 @@ export async function decksRoute({ req, parts, method: m, identity }: AppContext
 
   const action = parts[3];
 
-  if (action === "events" && m === "GET") return sse(req, id, { status: deck.status, running: await activeJobType(id), updatedAt: deck.updatedAt });
+  if (action === "events" && m === "GET") return sse(req, id, { status: deck.status, running: await activeJobType(id), workerAlive: await workerAlive(), updatedAt: deck.updatedAt });
 
   if (action === "outline" && m === "POST") {
     requireAi();
@@ -233,7 +241,7 @@ export async function decksRoute({ req, parts, method: m, identity }: AppContext
 
   if (action === "agent" && parts.length === 4 && m === "GET") {
     const conv = await loadConversation(id);
-    return json({ transcript: conv.transcript, running: await activeJobType(id) });
+    return json({ transcript: conv.transcript, running: await activeJobType(id), workerAlive: await workerAlive() });
   }
 
   if (action === "agent" && parts.length === 4 && m === "POST") {
@@ -247,8 +255,8 @@ export async function decksRoute({ req, parts, method: m, identity }: AppContext
   }
 
   if (action === "agent" && parts[4] === "stop" && m === "POST") {
-    await requestCancel(id);
-    return json({ ok: true });
+    const cancelled = await requestCancel(id);
+    return json({ ok: true, ...cancelled });
   }
 
   if (action === "agent" && parts[4] === "clear" && m === "POST") {
@@ -300,14 +308,14 @@ export async function decksRoute({ req, parts, method: m, identity }: AppContext
     const updated = await addDeckSources(id, uploads, typeof text === "string" ? text : undefined).catch((e: Error) => {
       throw new HttpError(400, e.message);
     });
-    return json({ ...updated, running: await activeJobType(id) });
+    return json({ ...updated, running: await activeJobType(id), workerAlive: await workerAlive() });
   }
 
   if (action === "sources" && parts.length === 5 && m === "DELETE") {
     const updated = await removeDeckSource(id, decodeURIComponent(parts[4]!)).catch((e: Error) => {
       throw new HttpError(404, e.message);
     });
-    return json({ ...updated, running: await activeJobType(id) });
+    return json({ ...updated, running: await activeJobType(id), workerAlive: await workerAlive() });
   }
 
   if (action === "restyle" && m === "POST") {
@@ -318,7 +326,7 @@ export async function decksRoute({ req, parts, method: m, identity }: AppContext
     await requireStyle(body.styleId);
     const { deck: saved, issues } = await restyleDeck(id, body.styleId, { fixDensity: body.fixDensity === true, aspect });
     await syncDeckRecord(id, { styleId: saved.styleId });
-    return json({ deck: { ...saved, running: await activeJobType(id) }, issues });
+    return json({ deck: { ...saved, running: await activeJobType(id), workerAlive: await workerAlive() }, issues });
   }
 
   if (action === "export" && m === "POST") {
@@ -382,12 +390,12 @@ export async function decksRoute({ req, parts, method: m, identity }: AppContext
         const [file] = collectUploads(form, ["file", "files"]);
         if (!file) return fail("file is required");
         const saved = await uploadSlideImage(id, slideId, file);
-        return json({ ...saved, running: await activeJobType(id) });
+        return json({ ...saved, running: await activeJobType(id), workerAlive: await workerAlive() });
       }
       const body = await readJsonBody<{ file?: string | null; generate?: boolean; force?: boolean; card?: number }>(req, {});
       if (typeof body.card === "number" && body.file) {
         const saved = await selectCardImage(id, slideId, body.card, body.file);
-        return json({ ...saved, running: await activeJobType(id) });
+        return json({ ...saved, running: await activeJobType(id), workerAlive: await workerAlive() });
       }
       if (body.generate) {
         requireAi();
@@ -395,7 +403,7 @@ export async function decksRoute({ req, parts, method: m, identity }: AppContext
         return json({ ...deck, running: "images" }, 202);
       }
       const saved = await selectSlideImage(id, slideId, body.file ?? null);
-      return json({ ...saved, running: await activeJobType(id) });
+      return json({ ...saved, running: await activeJobType(id), workerAlive: await workerAlive() });
     }
   }
 

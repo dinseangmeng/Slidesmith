@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { trimHistory } from "../src/agent/supervisor.ts";
+import { stepCheckpoint, trimHistory } from "../src/agent/supervisor.ts";
 import { TOOL_SPECS } from "../src/agent/tools.ts";
 import type { AgentMessage } from "../src/ai/openrouter.ts";
 
@@ -27,5 +27,45 @@ describe("supervisor", () => {
       expect((t.function.parameters as { type: string }).type).toBe("object");
     }
     expect(names).toEqual(expect.arrayContaining(["deck_overview", "read_slide", "view_slide", "edit_slide", "edit_image", "set_design", "insert_slide", "delete_slide"]));
+  });
+});
+
+describe("step limit", () => {
+  test("off asks the author to continue at the first checkpoint", () => {
+    const next = stepCheckpoint({ maxSteps: 30, continuations: 0, autoContinue: false });
+    expect(next.continue).toBe(false);
+    expect(next.message).toBe("I reached my step limit before finishing. Tell me to continue if you want me to keep going.");
+  });
+
+  test("on keeps going and grows the budget one round at a time", () => {
+    const first = stepCheckpoint({ maxSteps: 30, continuations: 0, autoContinue: true });
+    expect(first.continue).toBe(true);
+    expect(first.continuations).toBe(1);
+    expect(first.budget).toBe(60);
+    const second = stepCheckpoint({ maxSteps: 30, continuations: 1, autoContinue: true });
+    expect(second.budget).toBe(90);
+    expect(second.continuations).toBe(2);
+  });
+
+  test("on stops after the last round and reports the real step count", () => {
+    const last = stepCheckpoint({ maxSteps: 30, continuations: 4, autoContinue: true });
+    expect(last.continue).toBe(false);
+    expect(last.message).toBe("I stopped after 150 steps before finishing. Tell me to continue if you want me to keep going.");
+  });
+
+  test("auto continue never runs forever", () => {
+    let continuations = 0;
+    let budget = 10;
+    let rounds = 0;
+    while (rounds < 50) {
+      rounds++;
+      const next = stepCheckpoint({ maxSteps: 10, continuations, autoContinue: true });
+      if (!next.continue) break;
+      continuations = next.continuations;
+      budget = next.budget;
+    }
+    expect(continuations).toBe(4);
+    expect(budget).toBe(50);
+    expect(rounds).toBe(5);
   });
 });

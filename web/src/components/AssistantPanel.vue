@@ -6,7 +6,7 @@ import type { AgentEntry } from "@/useDeck.ts";
 import CommentComposer from "./CommentComposer.vue";
 import Icon from "./Icon.vue";
 
-const props = defineProps<{ deckId: string; running: string | null; entries: AgentEntry[]; supervisorModel: string | null }>();
+const props = defineProps<{ deckId: string; running: string | null; workerAlive?: boolean; entries: AgentEntry[]; supervisorModel: string | null }>();
 const emit = defineEmits<{ close: []; loaded: [entries: AgentEntry[]]; started: [] }>();
 
 const sending = ref(false);
@@ -22,6 +22,7 @@ const pasted = ref("");
 const showPaste = ref(false);
 const SOURCE_ACCEPT = ".pdf,.docx,.pptx,.txt,.md,.markdown";
 const busy = computed(() => props.running === "agent" || sending.value);
+const stalled = computed(() => props.running === "agent" && props.workerAlive === false);
 
 type Turn = { user: AgentEntry | null; steps: AgentEntry[]; answer: AgentEntry | null };
 
@@ -204,12 +205,15 @@ onMounted(load);
           <div v-for="(s, j) in t.steps" :key="j" class="step" :class="{ result: s.text.startsWith('→'), error: s.role === 'error', note: !s.tool && s.role === 'step' }">{{ s.text }}</div>
         </div>
         <div v-if="t.answer" class="bubble answer">{{ t.answer.text }}</div>
-        <div v-else-if="i === turns.length - 1 && running === 'agent'" class="working">Working… {{ t.steps.filter((s) => s.tool && !s.text.startsWith("→")).length }} step(s)</div>
+        <div v-else-if="i === turns.length - 1 && running === 'agent'" class="working">{{ stalled ? "Waiting for a job worker to pick this up…" : "Working…" }} {{ t.steps.filter((s) => s.tool && !s.text.startsWith("→")).length }} step(s)</div>
       </div>
     </div>
     <footer>
       <p v-if="error" class="error-text small-text">{{ error }}</p>
       <CommentComposer placeholder="Ask the assistant… (⌘Enter to send)" :disabled="busy" :busy="busy" apply-label="Send" @submit="(p) => send({ ...p, apply: true })" />
+      <p v-if="stalled" class="error-text small-text">
+        This request is queued but no job worker is running, so the assistant cannot start. Start one with <code>bun run worker</code> (or restart with <code>bun run dev</code>), then send the message again.
+      </p>
       <button v-if="running === 'agent'" class="danger small" style="margin-top: 6px" @click="stop">■ Stop</button>
     </footer>
   </aside>

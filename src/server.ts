@@ -4,7 +4,10 @@ import { needsSetup } from "./routes/setup.ts";
 import { claimFilesOnDisk, ensureLocalWorkspace } from "./workspace/local.ts";
 import { getSettings } from "./settings.ts";
 import { migrate } from "./db/migrate.ts";
+import { closeDb } from "./db/client.ts";
 import { failStaleJobs } from "./jobs/queue.ts";
+import { workerAlive } from "./jobs/heartbeat.ts";
+import { startWorkerLoop } from "./jobs/workerLoop.ts";
 import { recordError } from "./ops/log.ts";
 import { interruptProcessingStyles } from "./store.ts";
 import { findSoffice } from "./util/exec.ts";
@@ -47,3 +50,20 @@ if (needsSetup()) console.log(`First run: open ${config.appOrigin}/setup to conn
 console.log(`LibreOffice: ${findSoffice() ?? "not found, PowerPoint files need it"}`);
 if (config.appOrigin.startsWith("https://") && !config.trustProxy) console.warn("APP_ORIGIN is https but TRUST_PROXY is not true: behind a proxy every visitor looks like one address and shares the rate limits. Set TRUST_PROXY=true if a proxy terminates HTTPS.");
 console.log("No login: anyone who can open this address can use Slidesmith and its AI key. Keep it on localhost or a private network, or put it behind a proxy with a password.");
+const inProcessWorker = process.env.SLIDESMITH_WORKER_IN_PROCESS !== "0";
+const worker = inProcessWorker ? await startWorkerLoop() : null;
+if (worker) console.log(`Worker running inside this process (${worker.id}). Set SLIDESMITH_WORKER_IN_PROCESS=0 to run it separately with \`bun run worker\`.`);
+else if (!(await workerAlive())) console.warn("No job worker is running, so outlines, slides, images, exports and the assistant will sit in the queue. Start one with `bun run worker` (or `bun run dev`).");
+
+let stopping = false;
+async function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  server.stop();
+  await worker?.stop().catch(() => {});
+  await closeDb().catch(() => {});
+  process.exit(0);
+}
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => {
+  shutdown().catch(() => process.exit(1));
+});

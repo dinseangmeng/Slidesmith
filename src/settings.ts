@@ -19,6 +19,7 @@ export type Settings = {
   supervisorModel: string;
   useSupervisor: boolean;
   supervisorMaxSteps: number;
+  supervisorAutoContinue: boolean;
   styleModel: string;
   textModel: string;
   imageModel: string;
@@ -56,6 +57,7 @@ function envDefaults(provider: ProviderId): Settings {
     supervisorModel: envModel("SUPERVISOR_MODEL") || models.supervisorModel,
     useSupervisor: process.env.USE_SUPERVISOR !== "false",
     supervisorMaxSteps: Math.min(60, Math.max(4, Number(process.env.SUPERVISOR_MAX_STEPS ?? 30) || 30)),
+    supervisorAutoContinue: process.env.SUPERVISOR_AUTO_CONTINUE === "true",
     styleModel: envModel("STYLE_MODEL") || models.styleModel,
     textModel: envModel("TEXT_MODEL") || models.textModel,
     imageModel: envModel("IMAGE_MODEL") || models.imageModel || "",
@@ -117,6 +119,10 @@ export function normalizeSettingsPatch(raw: unknown): { patch: Partial<Settings>
   }
   if ("imageConcurrency" in r) patch.imageConcurrency = clampConcurrency(r.imageConcurrency);
   if ("supervisorMaxSteps" in r) patch.supervisorMaxSteps = Math.min(60, Math.max(4, Math.round(Number(r.supervisorMaxSteps) || 30)));
+  if ("supervisorAutoContinue" in r) {
+    if (typeof r.supervisorAutoContinue === "boolean") patch.supervisorAutoContinue = r.supervisorAutoContinue;
+    else errors.push("supervisorAutoContinue must be a boolean");
+  }
   if ("useSupervisor" in r) {
     if (typeof r.useSupervisor === "boolean") patch.useSupervisor = r.useSupervisor;
     else errors.push("useSupervisor must be a boolean");

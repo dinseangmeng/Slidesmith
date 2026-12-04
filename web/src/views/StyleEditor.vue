@@ -429,6 +429,31 @@ onBeforeUnmount(() => {
             <TagInput v-model="draft.doNots" placeholder="e.g. no gradients" />
           </section>
 
+          <section class="panel">
+            <h2>Design rules</h2>
+            <p class="muted small-text">
+              Learned from the reference deck.
+              <template v-if="draft.rules.metrics"> Measured on {{ draft.rules.metrics.sampledPages }} page{{ draft.rules.metrics.sampledPages === 1 ? "" : "s" }} and applied to every slide.</template>
+              <template v-else> No measurements yet, sizes and margins use the style defaults.</template>
+            </p>
+            <div v-if="draft.rules.metrics" class="rule-metrics">
+              <span class="badge">title {{ draft.rules.metrics.titlePt }}pt</span>
+              <span class="badge">body {{ draft.rules.metrics.bodyPt }}pt</span>
+              <span class="badge">line {{ draft.rules.metrics.lineHeight }}x</span>
+              <span class="badge">{{ draft.rules.metrics.columns }} col</span>
+              <span class="badge">{{ draft.rules.metrics.bulletGlyph }} bullets</span>
+              <span class="badge">margin {{ draft.rules.metrics.marginLeftPt }}/{{ draft.rules.metrics.marginTopPt }}pt</span>
+            </div>
+            <label class="field"><span>Typography</span><textarea v-model="draft.rules.typography" rows="2" /></label>
+            <label class="field"><span>Title placement</span><textarea v-model="draft.rules.titlePlacement" rows="2" /></label>
+            <label class="field"><span>Spacing and grid</span><textarea v-model="draft.rules.spacing" rows="2" /></label>
+            <label class="field"><span>Bullets</span><textarea v-model="draft.rules.bulletStyle" rows="2" /></label>
+            <label class="field"><span>Big numbers</span><textarea v-model="draft.rules.numberStyle" rows="2" /></label>
+            <label class="field"><span>Images</span><textarea v-model="draft.rules.imageStyle" rows="2" /></label>
+            <label class="field"><span>Colour roles</span><TagInput v-model="draft.rules.colorRoles" placeholder="e.g. primary: slide titles" /></label>
+            <label class="field"><span>Hard constraints</span><TagInput v-model="draft.rules.constraints" placeholder="e.g. never centre body text" /></label>
+          </section>
+
           <p class="muted small-text">Provenance: {{ draft.provenance.model }} · fonts from {{ draft.provenance.fontsFrom }}<span v-if="draft.provenance.colorsSnapped.length"> · snapped {{ draft.provenance.colorsSnapped.join("; ") }}</span></p>
         </div>
         <div v-else class="right">
@@ -558,6 +583,12 @@ onBeforeUnmount(() => {
 }
 .font-sample.heading {
   font-weight: 700;
+}
+.rule-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 12px;
 }
 .layout-row {
   display: grid;

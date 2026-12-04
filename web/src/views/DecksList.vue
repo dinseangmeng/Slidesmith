@@ -10,7 +10,7 @@ import Icon from "@/components/Icon.vue";
 import Modal from "@/components/Modal.vue";
 import SlideCanvas from "@/slides/SlideCanvas.vue";
 
-type DeckRow = Deck & { running?: string | null };
+type DeckRow = Deck & { running?: string | null; workerAlive?: boolean };
 
 const SOURCE_ACCEPT = ".pdf,.docx,.pptx,.txt,.md,.markdown";
 
@@ -26,6 +26,7 @@ const creating = ref(false);
 const createError = ref("");
 const hasKey = ref(true);
 const showPaste = ref(false);
+const workerAlive = ref(true);
 let timer: number | undefined;
 
 const form = ref({
@@ -49,6 +50,7 @@ async function load() {
   try {
     const [d, s] = await Promise.all([api.get<DeckRow[]>("/decks"), api.get<StyleMeta[]>("/styles")]);
     decks.value = d;
+    if (d.length && typeof d[0]!.workerAlive === "boolean") workerAlive.value = d[0]!.workerAlive;
     styleMetas.value = s;
     const needed = [...new Set(d.map((x) => x.styleId))].filter((id) => !styles.value[id]);
     const records = await Promise.all(needed.map((id) => api.get<StyleRecord>(`/styles/${id}`).catch(() => null)));
@@ -160,6 +162,9 @@ onBeforeUnmount(() => window.clearTimeout(timer));
     </div>
     <GettingStarted />
     <p v-if="error" class="notice error">{{ error }}</p>
+    <p v-if="!workerAlive" class="notice error">
+      No job worker is running, so new decks, slides, images, exports and the assistant will wait in the queue. Start one with <code>bun run worker</code>, or restart the server with <code>bun run dev</code>.
+    </p>
 
     <div v-if="loading" class="cards">
       <div v-for="n in 3" :key="n" class="skeleton-card"><div class="skeleton-thumb" /><div class="skeleton-line" /><div class="skeleton-line short" /></div>

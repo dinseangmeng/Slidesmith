@@ -109,12 +109,17 @@ describe("page numbers", () => {
 
 describe("OpenRouter errors", () => {
   test("402 becomes a plain out-of-credits message", async () => {
-    const { describeOpenRouterError, isCreditsError } = await import("../src/ai/openrouter.ts");
+    const { CREDITS_URL, describeOpenRouterError, isCreditsError } = await import("../src/ai/openrouter.ts");
+    const { PROVIDERS } = await import("../src/ai/providers.ts");
+    const { config } = await import("../src/config.ts");
+    const label = PROVIDERS[config.openrouter.provider].label;
     const e = describeOpenRouterError(402, JSON.stringify({ error: { message: "Insufficient credits. Add more using https://openrouter.ai/settings/credits", code: 402 } }));
     expect(e.kind).toBe("credits");
-    expect(e.message).toBe("Out of OpenRouter credits. Add credits at https://openrouter.ai/settings/credits, then try again.");
+    expect(e.message).toStartWith(`Out of ${label} credits.`);
+    expect(e.message).not.toContain("Insufficient credits");
+    if (config.openrouter.provider === "openrouter") expect(e.message).toContain(CREDITS_URL);
     expect(isCreditsError(e)).toBe(true);
     expect(describeOpenRouterError(401, "{}").kind).toBe("auth");
-    expect(describeOpenRouterError(500, JSON.stringify({ error: { message: "boom" } })).message).toBe("OpenRouter 500: boom");
+    expect(describeOpenRouterError(500, JSON.stringify({ error: { message: "boom" } })).message).toBe(`${label} 500: boom`);
   });
 });

@@ -7,6 +7,48 @@ export type PptxTheme = {
   minorFont: ThemeFonts;
 };
 
+export type TextLine = { x0: number; y0: number; x1: number; y1: number; text: string };
+
+export type PdfPageLayout = { widthPt: number; heightPt: number; lines: TextLine[] };
+
+export type BulletGlyph = "dot" | "dash" | "number" | "none";
+
+export type DesignMetrics = {
+  pageWidthPt: number;
+  pageHeightPt: number;
+  sampledPages: number;
+  marginTopPt: number;
+  marginRightPt: number;
+  marginBottomPt: number;
+  marginLeftPt: number;
+  columns: number;
+  gutterPt: number;
+  titlePt: number;
+  subtitlePt: number;
+  bodyPt: number;
+  captionPt: number;
+  numberPt: number;
+  lineHeight: number;
+  bulletGlyph: BulletGlyph;
+  bulletIndentPt: number;
+  bulletGapPt: number;
+  centeredTitles: boolean;
+  pageNumberCorner: "top-left" | "top-right" | "bottom-left" | "bottom-right" | "none";
+};
+
+export type DesignRules = {
+  source: "measured" | "ai" | "mixed" | "default";
+  metrics: DesignMetrics | null;
+  titlePlacement: string;
+  bulletStyle: string;
+  numberStyle: string;
+  imageStyle: string;
+  spacing: string;
+  typography: string;
+  colorRoles: string[];
+  constraints: string[];
+};
+
 export type FileFacts = {
   origin: "pptx" | "pdf";
   slideSize: { widthEmu: number; heightEmu: number; aspect: string } | null;
@@ -19,6 +61,7 @@ export type FileFacts = {
   layoutUsage: { name: string; count: number }[];
   slideLayouts: (string | null)[];
   slideTexts: string[];
+  pageLayouts?: PdfPageLayout[];
   logoCandidates: { file: string; bytes: number; reason: string }[];
 };
 
@@ -119,6 +162,7 @@ export type StyleProfile = {
     file: string | null;
   };
   decorFlags?: DecorFlags | null;
+  rules: DesignRules;
   doNots: string[];
   exemplarPages: string[];
   provenance: {

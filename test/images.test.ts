@@ -109,6 +109,32 @@ describe("image size", () => {
 });
 
 describe("card icons", () => {
+  test("an svg reference never reaches the vision request", async () => {
+    const { iconReferencePaths } = await import("../src/deck/images.ts");
+    const { visionReadable } = await import("../src/ai/openrouter.ts");
+    expect(visionReadable("/d/images/acbac5bb.svg")).toBe(false);
+    expect(visionReadable("/d/images/acbac5bb.SVG")).toBe(false);
+    expect(visionReadable("/d/images/494c2f8f.png")).toBe(true);
+    expect(iconReferencePaths({ useCurrent: true, currentFile: "/d/images/acbac5bb.svg", logo: false, reference: null })).toEqual([]);
+    expect(iconReferencePaths({ useCurrent: false, currentFile: null, logo: false, reference: "/d/images/acbac5bb.svg" })).toEqual([]);
+    expect(iconReferencePaths({ useCurrent: false, currentFile: null, logo: false, reference: "/d/images/494c2f8f.png" })).toEqual(["/d/images/494c2f8f.png"]);
+  });
+
+  test("svg mode does not chain one icon's svg onto the next", async () => {
+    const { iconReferencePaths } = await import("../src/deck/images.ts");
+    const first = "/d/images/1f3a.svg";
+    expect(iconReferencePaths({ useCurrent: false, currentFile: null, logo: false, reference: first })).toEqual([]);
+    const keptPng = iconReferencePaths({ useCurrent: false, currentFile: null, logo: false, reference: "/d/images/1f3a.png" });
+    expect(keptPng).toHaveLength(1);
+    expect(keptPng[0]!.endsWith(".png")).toBe(true);
+  });
+
+  test("a logo request never borrows a sibling icon reference", async () => {
+    const { iconReferencePaths } = await import("../src/deck/images.ts");
+    expect(iconReferencePaths({ useCurrent: false, currentFile: null, logo: true, reference: "/d/images/b.png" })).toEqual([]);
+    expect(iconReferencePaths({ useCurrent: true, currentFile: "/d/images/a.png", logo: true, reference: "/d/images/b.png" })).toEqual(["/d/images/a.png"]);
+  });
+
   test("icon prompt and need check", async () => {
     const { buildIconPrompt, needsCardImage } = await import("../src/deck/images.ts");
     const prompt = buildIconPrompt(SAMPLE_PROFILE, { icon: "globe with network lines" });

@@ -97,6 +97,7 @@ async function save() {
       supervisorModel: settings.value.supervisorModel,
       useSupervisor: settings.value.useSupervisor,
       supervisorMaxSteps: settings.value.supervisorMaxSteps,
+      supervisorAutoContinue: settings.value.supervisorAutoContinue,
       styleModel: settings.value.styleModel,
       textModel: settings.value.textModel,
       imageModel: settings.value.imageModel,
@@ -165,6 +166,11 @@ onMounted(load);
           <span class="spacer" />
           <label class="row small-text">Max steps <input v-model.number="settings.supervisorMaxSteps" type="number" min="4" max="60" style="width: 70px" /></label>
         </div>
+        <label class="check">
+          <input v-model="settings.supervisorAutoContinue" type="checkbox" />
+          Keep going on its own when Max steps runs out
+          <span class="muted small-text hint">Off: the assistant stops and asks you to continue. On: it continues by itself for up to 4 more rounds of Max steps, then asks.</span>
+        </label>
         <label class="field">
           <span>Style analysis (needs image input)</span>
           <ModelSelect v-model="settings.styleModel" :options="visionOptions" :loading="loadingModels" />
@@ -226,5 +232,9 @@ onMounted(load);
 }
 .check {
   margin-bottom: 8px;
+}
+.hint {
+  display: block;
+  margin-top: 2px;
 }
 </style>

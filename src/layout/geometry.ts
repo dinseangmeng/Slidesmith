@@ -1,5 +1,5 @@
 import type { FontKey, Slide, SlideDesign } from "../deck/types.ts";
-import type { DecorFlags, LayoutId, StyleProfile } from "../types.ts";
+import type { BulletGlyph, DecorFlags, DesignMetrics, LayoutId, StyleProfile } from "../types.ts";
 import { cardColumns, LAYOUT_CONTRACT } from "./contract.ts";
 
 export type Aspect = "16:9" | "4:3";
@@ -53,9 +53,12 @@ export type SlideGeometry = {
   scrimOpacity: number;
   showLogo: boolean;
   pageNumberOnDecor: boolean;
+  bulletGlyph: BulletGlyph;
+  bulletIndent: number;
+  bodyLineHeight: number;
 };
 
-export type GeometryProfile = Pick<StyleProfile, "typography" | "logo" | "decoration" | "imagery"> & { decorFlags?: DecorFlags | null };
+export type GeometryProfile = Pick<StyleProfile, "typography" | "logo" | "decoration" | "imagery"> & { decorFlags?: DecorFlags | null; rules?: StyleProfile["rules"] | null };
 
 export type GeometrySlide = Pick<Slide, "layout" | "subtitle" | "kicker" | "body" | "bullets" | "cards" | "image" | "title"> & {
   number?: Slide["number"];
@@ -101,18 +104,43 @@ export function ptToPx(pt: number): number {
 
 const TITLE_PT: Record<StyleProfile["typography"]["titleSize"], number> = { small: 28, medium: 34, large: 40, huge: 48 };
 
-export function typeScale(profile: Pick<StyleProfile, "typography">): TypeScale {
-  const title = TITLE_PT[profile.typography.titleSize] ?? 40;
+const SLIDE_HEIGHT_PT = 540;
+
+type RuleSource = Pick<StyleProfile, "typography"> & { rules?: DesignMetrics | null };
+
+function scaledMetric(value: number, metrics: DesignMetrics): number {
+  if (value <= 0) return 0;
+  const reference = metrics.pageHeightPt > 0 ? metrics.pageHeightPt : SLIDE_HEIGHT_PT;
+  return Math.round((value * SLIDE_HEIGHT_PT) / reference);
+}
+
+export function typeScale(profile: RuleSource): TypeScale {
+  const metrics = profile.rules ?? null;
+  const title = metrics?.titlePt ? scaledMetric(metrics.titlePt, metrics) : (TITLE_PT[profile.typography.titleSize] ?? 40);
+  const body = metrics?.bodyPt ? scaledMetric(metrics.bodyPt, metrics) : 20;
   return {
     title,
-    subtitle: Math.round(title * 0.55),
+    subtitle: metrics?.subtitlePt ? scaledMetric(metrics.subtitlePt, metrics) : Math.round(title * 0.55),
     kicker: 14,
-    body: 20,
-    caption: 14,
-    number: 88,
-    quote: 30,
-    cardHeading: 20,
+    body,
+    caption: metrics?.captionPt ? scaledMetric(metrics.captionPt, metrics) : 14,
+    number: metrics?.numberPt ? scaledMetric(metrics.numberPt, metrics) : 88,
+    quote: Math.round(title * 0.75),
+    cardHeading: Math.max(12, Math.round(body * 1.1)),
   };
+}
+
+export function measuredMargins(metrics: DesignMetrics | null, aspect: Aspect): { top: number; right: number; bottom: number; left: number } | null {
+  if (!metrics) return null;
+  const { w: W, h: H } = canvasSize(aspect);
+  const scaled = (valuePt: number, pagePt: number, canvasPx: number, ceilPx: number) =>
+    Math.round(Math.min(ceilPx, Math.max(16, (valuePt / Math.max(pagePt, 1)) * canvasPx)));
+  const left = scaled(metrics.marginLeftPt, metrics.pageWidthPt, W, W * 0.2);
+  const right = scaled(metrics.marginRightPt, metrics.pageWidthPt, W, W * 0.2);
+  const top = scaled(metrics.marginTopPt, metrics.pageHeightPt, H, H * 0.2);
+  const bottom = scaled(metrics.marginBottomPt, metrics.pageHeightPt, H, H * 0.2);
+  if (!left && !right && !top && !bottom) return null;
+  return { top, right, bottom, left };
 }
 
 const DECOR_RULES: { flag: keyof DecorFlags; pattern: RegExp }[] = [
@@ -306,10 +334,12 @@ function clampBox(box: Box, canvas: { w: number; h: number }): Box {
 export function boxes(layout: LayoutId, aspect: Aspect, profile: GeometryProfile, slide: GeometrySlide): SlideGeometry {
   const canvas = canvasSize(aspect);
   const { w: W, h: H } = canvas;
-  const sizes = typeScale(profile);
+  const metrics = profile.rules?.metrics ?? null;
+  const sizes = typeScale({ typography: profile.typography, rules: metrics });
   const flags = deriveDecor(profile);
   const decor = slide.design?.hideDecor ? [] : decorShapes(flags, aspect);
   const margin = aspect === "4:3" ? 56 : 64;
+  const measured = measuredMargins(metrics, aspect) ?? { top: margin, right: margin, bottom: margin, left: margin };
   const contract = LAYOUT_CONTRACT[layout];
   const slot = contract.imageSlot;
   const withImage = slot !== null && (contract.imageRequired || hasImage(slide));
@@ -324,10 +354,10 @@ export function boxes(layout: LayoutId, aspect: Aspect, profile: GeometryProfile
   }
 
   const area: Area = {
-    left: margin + (flags.sideBar ? 16 : 0),
-    top: margin + (flags.topBar ? 8 : 0),
-    right: W - margin,
-    bottom: H - margin - (flags.bottomBar ? 8 : 0),
+    left: measured.left + (flags.sideBar ? 16 : 0),
+    top: measured.top + (flags.topBar ? 8 : 0),
+    right: W - measured.right,
+    bottom: H - measured.bottom - (flags.bottomBar ? 8 : 0),
   };
   let pageBox: Box | null = null;
   let pageOnDecor = false;
@@ -568,6 +598,9 @@ export function boxes(layout: LayoutId, aspect: Aspect, profile: GeometryProfile
     scrimOpacity,
     showLogo: Boolean(logo),
     pageNumberOnDecor: pageOnDecor,
+    bulletGlyph: metrics?.bulletGlyph ?? "dot",
+    bulletIndent: metrics?.bulletIndentPt ? Math.round(ptToPx(metrics.bulletIndentPt) * 0.75) : 0,
+    bodyLineHeight: metrics?.lineHeight ?? 0,
   };
 }
 

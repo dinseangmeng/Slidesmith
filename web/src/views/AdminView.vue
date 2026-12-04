@@ -7,7 +7,7 @@ type Overview = {
   failed_jobs_1d: number;
   ai_cost_30d: number;
   errors_1d: number;
-  system: { ai: boolean; libreoffice: boolean; mail: boolean };
+  system: { ai: boolean; libreoffice: boolean; mail: boolean; worker: boolean };
   backup: { lastAt: string | null; ok: boolean | null; sizeBytes: number | null; offsite: string | null; error: string | null; restoreTestAt: string | null; restoreTestOk: boolean | null };
 };
 type AdminJob = { id: string; type: string; status: string; error: string | null; aiCost: number; createdAt: string };
@@ -87,6 +87,8 @@ onMounted(loadOverview);
       </section>
       <section class="panel">
         <h2>System</h2>
+        <p class="line"><span class="badge" :class="overview.system.worker ? 'ready' : 'failed'">{{ overview.system.worker ? "on" : "off" }}</span> Job worker</p>
+        <p v-if="!overview.system.worker" class="line muted">Without a worker, outlines, slides, images, exports and the assistant stay queued. Start one with <code>bun run worker</code>, or let the server run it in-process.</p>
         <p class="line"><span class="badge" :class="overview.system.ai ? 'ready' : 'failed'">{{ overview.system.ai ? "on" : "off" }}</span> AI key</p>
         <p class="line"><span class="badge" :class="overview.system.mail ? 'ready' : 'failed'">{{ overview.system.mail ? "on" : "off" }}</span> Email sending</p>
         <p class="line"><span class="badge" :class="overview.system.libreoffice ? 'ready' : 'failed'">{{ overview.system.libreoffice ? "on" : "off" }}</span> LibreOffice</p>

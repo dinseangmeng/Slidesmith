@@ -17,7 +17,7 @@ if (await portInUse(apiPort)) {
 }
 
 const procs = [
-  Bun.spawn(["bun", "--watch", "src/server.ts"], { stdout: "inherit", stderr: "inherit", stdin: "inherit" }),
+  Bun.spawn(["bun", "--watch", "src/server.ts"], { env: { ...process.env, SLIDESMITH_WORKER_IN_PROCESS: "0" }, stdout: "inherit", stderr: "inherit", stdin: "inherit" }),
   Bun.spawn(["bun", "src/worker.ts"], { stdout: "inherit", stderr: "inherit" }),
   Bun.spawn(["bun", "run", "dev"], { cwd: "web", stdout: "inherit", stderr: "inherit" }),
 ];

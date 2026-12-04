@@ -6,6 +6,7 @@ import { config } from "../config.ts";
 import { findSoffice, runOrThrow } from "../util/exec.ts";
 import { BUNDLED_FONT_DIR, missingFonts } from "../util/fonts.ts";
 import { extractPdfFacts, measureColors } from "./pdffacts.ts";
+import { pdfPageLayouts } from "./layoutfacts.ts";
 import { ensureDir, pdfPageCount, pdfPageTexts, pickPages, renderPdfPage } from "./pdf.ts";
 import { extractPptxFacts } from "./pptx.ts";
 import type { IngestedFile, FileFacts, ReferencePage } from "../types.ts";
@@ -142,6 +143,11 @@ export async function ingestFiles(styleDir: string, files: string[]): Promise<In
       }
       if (p.facts && p.kind !== "pdf") {
         p.facts.renderedColors = await measureColors(p.pdf, selected).catch(() => []);
+      }
+      if (p.facts && !p.facts.pageLayouts?.length) {
+        const measured = await pdfPageLayouts(p.pdf).catch(() => []);
+        const wanted = new Set(selected);
+        p.facts.pageLayouts = measured.filter((_, idx) => wanted.has(idx + 1));
       }
       for (const n of selected) {
         const base = `${tag}-p${String(n).padStart(3, "0")}`;

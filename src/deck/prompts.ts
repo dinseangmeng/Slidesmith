@@ -175,6 +175,41 @@ export function languageRules(language: DeckLanguage, bilingualTitles: boolean):
   }
 }
 
+export function rulesBrief(profile: StyleProfile) {
+  const rules = profile.rules;
+  if (!rules || rules.source === "default") return null;
+  const metrics = rules.metrics;
+  return {
+    typeScale: rules.typography,
+    titlePlacement: rules.titlePlacement,
+    spacing: rules.spacing,
+    bulletStyle: rules.bulletStyle,
+    numberStyle: rules.numberStyle,
+    imageStyle: rules.imageStyle,
+    colorRoles: rules.colorRoles,
+    constraints: rules.constraints,
+    measured: metrics
+      ? {
+          marginsPt: { top: metrics.marginTopPt, right: metrics.marginRightPt, bottom: metrics.marginBottomPt, left: metrics.marginLeftPt },
+          titlePt: metrics.titlePt,
+          bodyPt: metrics.bodyPt,
+          lineHeight: metrics.lineHeight,
+          columns: metrics.columns,
+          bulletGlyph: metrics.bulletGlyph,
+        }
+      : null,
+  };
+}
+
+export function rulesBlock(profile: StyleProfile): string {
+  const rules = rulesBrief(profile);
+  if (!rules) return "";
+  return `
+
+Design rules learned from the reference deck (follow them; the renderer applies the measured ones itself, so do not fight them):
+${JSON.stringify(rules)}`;
+}
+
 export function styleBrief(profile: StyleProfile) {
   return {
     summary: profile.summary,
@@ -206,7 +241,7 @@ export function audienceBlock(deck: Pick<Deck, "audience" | "goal" | "instructio
 export function outlineSystemPrompt(profile: StyleProfile, deck: Deck, allowed: readonly LayoutId[]): string {
   return `You plan slide decks. Read the source material and produce an outline for a deck of about ${deck.slideCount} slides that will be written in the style described below.
 
-Style (JSON): ${JSON.stringify(styleBrief(profile))}
+Style (JSON): ${JSON.stringify(styleBrief(profile))}${rulesBlock(profile)}
 
 Allowed layouts: ${allowed.join(", ")}
 What each layout holds:
@@ -227,7 +262,7 @@ Return only JSON matching the schema.`;
 export function slidesSystemPrompt(profile: StyleProfile, deck: Deck, allowed: readonly LayoutId[]): string {
   return `You write slide content that matches a learned presentation style. You fill structured fields; a renderer handles all visual design.
 
-Style (JSON): ${JSON.stringify(styleBrief(profile))}
+Style (JSON): ${JSON.stringify(styleBrief(profile))}${rulesBlock(profile)}
 
 Layouts and the fields each one uses (leave every other field empty: "" / [] / null):
 ${contractText(allowed)}

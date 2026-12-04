@@ -1,13 +1,28 @@
-import { LAYOUT_IDS, type StyleProfile } from "../types.ts";
+import { LAYOUT_IDS, type BulletGlyph, type DesignMetrics, type DesignRules, type StyleProfile } from "../types.ts";
 
 const str = { type: "string" };
 const nullableStr = { type: ["string", "null"] };
 const strArr = { type: "array", items: str };
 const enumOf = (values: readonly string[]) => ({ type: "string", enum: [...values] });
+const num = { type: "number" };
+const int = { type: "integer" };
 
 function obj(properties: Record<string, unknown>) {
   return { type: "object", additionalProperties: false, required: Object.keys(properties), properties };
 }
+
+export const DEFAULT_RULES: DesignRules = {
+  source: "default",
+  metrics: null,
+  titlePlacement: "",
+  bulletStyle: "",
+  numberStyle: "",
+  imageStyle: "",
+  spacing: "",
+  typography: "",
+  colorRoles: [],
+  constraints: [],
+};
 
 export const AI_STYLE_SCHEMA = obj({
   summary: str,
@@ -51,6 +66,16 @@ export const AI_STYLE_SCHEMA = obj({
     present: { type: "boolean" },
     position: enumOf(["top-left", "top-right", "bottom-left", "bottom-right", "center", "none"]),
     candidate: nullableStr,
+  }),
+  rules: obj({
+    titlePlacement: str,
+    bulletStyle: str,
+    numberStyle: str,
+    imageStyle: str,
+    spacing: str,
+    typography: str,
+    colorRoles: strArr,
+    constraints: strArr,
   }),
   doNots: strArr,
   exemplars: strArr,
@@ -169,8 +194,67 @@ export function normalizeAiStyle(raw: unknown, issues: string[]): AiStyle {
       position: e(logo.position, ["top-left", "top-right", "bottom-left", "bottom-right", "center", "none"] as const, "none"),
       candidate: ns(logo.candidate),
     },
+    rules: normalizeRules(r.rules),
     doNots: sa(r.doNots),
     exemplars: sa(r.exemplars, 4),
+  };
+}
+
+export function normalizeRules(raw: unknown): DesignRules {
+  if (!isObj(raw)) return { ...DEFAULT_RULES, colorRoles: [], constraints: [] };
+  const text = (v: unknown) => s(v, "");
+  return {
+    source: "ai",
+    metrics: null,
+    titlePlacement: text(raw.titlePlacement),
+    bulletStyle: text(raw.bulletStyle),
+    numberStyle: text(raw.numberStyle),
+    imageStyle: text(raw.imageStyle),
+    spacing: text(raw.spacing),
+    typography: text(raw.typography),
+    colorRoles: sa(raw.colorRoles, 8),
+    constraints: sa(raw.constraints, 10),
+  };
+}
+
+const glyphs = ["dot", "dash", "number", "none"] as const;
+const corners = ["top-left", "top-right", "bottom-left", "bottom-right", "none"] as const;
+const finite = (v: unknown, min: number, max: number): number | null => {
+  const x = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(x) ? Math.min(max, Math.max(min, Math.round(x * 10) / 10)) : null;
+};
+
+export function normalizeMetrics(raw: unknown): DesignMetrics | null {
+  if (!isObj(raw)) return null;
+  const pick = (key: keyof DesignMetrics, min: number, max: number) => finite(raw[key], min, max);
+  const width = pick("pageWidthPt", 100, 4000);
+  const height = pick("pageHeightPt", 100, 4000);
+  if (!width || !height) return null;
+  const lineHeight = pick("lineHeight", 1, 2.4) ?? 1.3;
+  const columns = finite(raw.columns, 1, 4) ?? 1;
+  const glyph = typeof raw.bulletGlyph === "string" && (glyphs as readonly string[]).includes(raw.bulletGlyph) ? (raw.bulletGlyph as BulletGlyph) : "dot";
+  const corner = typeof raw.pageNumberCorner === "string" && (corners as readonly string[]).includes(raw.pageNumberCorner) ? (raw.pageNumberCorner as DesignMetrics["pageNumberCorner"]) : "none";
+  return {
+    pageWidthPt: width,
+    pageHeightPt: height,
+    sampledPages: finite(raw.sampledPages, 0, 1000) ?? 1,
+    marginTopPt: pick("marginTopPt", 0, 900) ?? 0,
+    marginRightPt: pick("marginRightPt", 0, 900) ?? 0,
+    marginBottomPt: pick("marginBottomPt", 0, 900) ?? 0,
+    marginLeftPt: pick("marginLeftPt", 0, 900) ?? 0,
+    columns: Math.round(columns),
+    gutterPt: pick("gutterPt", 0, 400) ?? 0,
+    titlePt: pick("titlePt", 6, 400) ?? 40,
+    subtitlePt: pick("subtitlePt", 6, 400) ?? 22,
+    bodyPt: pick("bodyPt", 6, 300) ?? 20,
+    captionPt: pick("captionPt", 4, 200) ?? 14,
+    numberPt: pick("numberPt", 0, 600) ?? 0,
+    lineHeight,
+    bulletGlyph: glyph,
+    bulletIndentPt: pick("bulletIndentPt", 0, 200) ?? 0,
+    bulletGapPt: pick("bulletGapPt", 0, 200) ?? 0,
+    centeredTitles: typeof raw.centeredTitles === "boolean" ? raw.centeredTitles : false,
+    pageNumberCorner: corner,
   };
 }
 
@@ -187,12 +271,17 @@ export function validateProfile(raw: unknown): { profile: StyleProfile | null; e
   const logo = isObj(raw.logo) ? raw.logo : {};
   const prov = isObj(raw.provenance) ? raw.provenance : {};
   const { exemplars, ...rest } = ai;
+  const rulesRaw = isObj(raw.rules) ? raw.rules : {};
+  const stored = isObj(rulesRaw) ? normalizeRules(rulesRaw) : DEFAULT_RULES;
+  const metrics = isObj(rulesRaw) ? normalizeMetrics(rulesRaw.metrics) : null;
+  const sourceValue = typeof rulesRaw.source === "string" && (["measured", "ai", "mixed", "default"] as const).includes(rulesRaw.source as DesignRules["source"]) ? (rulesRaw.source as DesignRules["source"]) : "default";
   const profile: StyleProfile = {
     ...rest,
     name: s(raw.name, "Untitled style"),
     fonts: { ...ai.fonts, alsoUsed: sa(fonts.alsoUsed) },
     logo: { present: ai.logo.present, position: ai.logo.position, file: ns(logo.file) },
     decorFlags: normalizeDecorFlags(raw.decorFlags),
+    rules: { ...stored, source: sourceValue, metrics },
     exemplarPages: sa(raw.exemplarPages, 6),
     provenance: {
       colorsSnapped: sa(prov.colorsSnapped),

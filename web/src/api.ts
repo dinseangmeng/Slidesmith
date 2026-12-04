@@ -28,6 +28,7 @@ export type PublicSettings = {
   supervisorModel: string;
   useSupervisor: boolean;
   supervisorMaxSteps: number;
+  supervisorAutoContinue: boolean;
   styleModel: string;
   textModel: string;
   imageModel: string;

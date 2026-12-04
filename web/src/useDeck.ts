@@ -2,7 +2,7 @@ import { onBeforeUnmount, ref, shallowRef } from "vue";
 import type { Deck } from "@server/deck/types.ts";
 import { api, type StyleRecord } from "@/api.ts";
 
-export type DeckWithJob = Deck & { running: string | null };
+export type DeckWithJob = Deck & { running: string | null; workerAlive?: boolean };
 
 export type Progress = { stage: string; done: number; total: number } | null;
 
@@ -13,6 +13,7 @@ export type AgentEntry = { role: "user" | "assistant" | "step" | "error"; text: 
 export function useDeckSource(id: () => string, onServerDeck: (deck: DeckWithJob, event: ServerEvent | null) => void, onAgent?: (entry: AgentEntry) => void) {
   const style = shallowRef<StyleRecord | null>(null);
   const progress = ref<Progress>(null);
+  const workerAlive = ref(true);
   const error = ref("");
   const connected = ref(false);
   let source: EventSource | null = null;
@@ -26,6 +27,7 @@ export function useDeckSource(id: () => string, onServerDeck: (deck: DeckWithJob
       const deck = await api.get<DeckWithJob>(`/decks/${id()}`);
       error.value = "";
       running = Boolean(deck.running);
+      if (typeof deck.workerAlive === "boolean") workerAlive.value = deck.workerAlive;
       if (!running) progress.value = null;
       if (!style.value || style.value.meta.id !== deck.styleId) style.value = await api.get<StyleRecord>(`/styles/${deck.styleId}`);
       onServerDeck(deck, lastEvent);
@@ -63,6 +65,10 @@ export function useDeckSource(id: () => string, onServerDeck: (deck: DeckWithJob
       const data = JSON.parse((e as MessageEvent).data) as { entry: AgentEntry };
       onAgent?.(data.entry);
     });
+    source.addEventListener("worker", (e) => {
+      const data = JSON.parse((e as MessageEvent).data) as { alive: boolean };
+      workerAlive.value = data.alive;
+    });
     source.addEventListener("progress", (e) => {
       const data = JSON.parse((e as MessageEvent).data) as { stage: string; done: number; total: number };
       progress.value = data.done >= data.total && data.stage !== "images" ? null : data;
@@ -90,7 +96,7 @@ export function useDeckSource(id: () => string, onServerDeck: (deck: DeckWithJob
     window.clearTimeout(reloadTimer);
   });
 
-  return { style, progress, error, connected, start, reload: fetchDeck, markRunning };
+  return { style, progress, workerAlive, error, connected, start, reload: fetchDeck, markRunning };
 }
 
 export function describeProgress(p: Progress, running: string | null): string {

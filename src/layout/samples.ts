@@ -40,6 +40,7 @@ export const SAMPLE_PROFILE: StyleProfile = {
   decoration: { background: "", shapes: "", accents: "" },
   logo: { present: true, position: "top-right", file: null },
   decorFlags: null,
+  rules: { source: "default", metrics: null, titlePlacement: "", bulletStyle: "", numberStyle: "", imageStyle: "", spacing: "", typography: "", colorRoles: [], constraints: [] },
   doNots: [],
   exemplarPages: [],
   provenance: { colorsSnapped: [], fontsFrom: "ai", model: "sample", analyzedAt: "" },

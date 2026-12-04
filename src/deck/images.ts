@@ -3,7 +3,7 @@ import { extname, join } from "node:path";
 import { readdir } from "node:fs/promises";
 import { addUsage } from "../ai/openrouter.ts";
 import { extensionFor, generateImage, ImageError } from "../ai/images.ts";
-import { imageDataUrl } from "../ai/openrouter.ts";
+import { imageDataUrl, visionReadable } from "../ai/openrouter.ts";
 import { getSettings } from "../settings.ts";
 import { getStyle, listStyleImageRefs, styleDir } from "../store.ts";
 import { colorName } from "../layout/colorNames.ts";
@@ -47,6 +47,12 @@ export function buildIconPrompt(profile: Pick<StyleProfile, "imagery" | "palette
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+export function iconReferencePaths(opts: { useCurrent: boolean; currentFile: string | null; logo: boolean; reference: string | null }): string[] {
+  if (opts.useCurrent && opts.currentFile && visionReadable(opts.currentFile)) return [opts.currentFile];
+  if (opts.logo) return [];
+  return opts.reference && visionReadable(opts.reference) ? [opts.reference] : [];
 }
 
 export function needsCardImage(card: SlideCard, force: boolean): boolean {
@@ -155,7 +161,7 @@ export async function generateSlideImage(
   if (!current?.image || !current.image.prompt.trim()) return "skipped";
   const extra = (opts.extraReferences ?? []).filter(Boolean);
   const styleRefs = await referenceFiles(deck, opts.profile, opts.useExemplars);
-  const refPaths = [...extra, ...styleRefs].filter((p) => !p.toLowerCase().endsWith(".svg")).slice(0, 4);
+  const refPaths = [...extra, ...styleRefs].filter(visionReadable).slice(0, 4);
   const refHashes = await Promise.all(refPaths.map(fileHash));
   const note =
     opts.referenceMode === "edit"
@@ -172,6 +178,7 @@ export async function generateSlideImage(
       if (patch.file && patch.file !== s.image.file) patch.history = pushHistory(s.image.history, s.image.file);
       if (patch.file && opts.change) patch.notes = { ...(s.image.notes ?? {}), [patch.file]: opts.change };
       s.image = { ...s.image, ...patch };
+      if (patch.status === "done") d.error = null;
       if (cost) addUsage(d.usage, { promptTokens: 0, completionTokens: 0, cost, calls: 1 });
     });
     emitDeckEvent(deckId, { type: "image", slideId, status: patch.status ?? current.image!.status, file: patch.file ?? null, error: patch.error ?? null });
@@ -244,11 +251,15 @@ export async function generateCardImage(
     }
   }
 
-  const currentFile = card.image?.file ? join(deckDir(deckId), card.image.file) : null;
-  const refPaths = opts.useCurrent && currentFile && !currentFile.endsWith(".svg") ? [currentFile] : logo ? [] : opts.reference ? [opts.reference] : [];
+  const refPaths = iconReferencePaths({
+    useCurrent: Boolean(opts.useCurrent),
+    currentFile: card.image?.file ? join(deckDir(deckId), card.image.file) : null,
+    logo,
+    reference: opts.reference ?? null,
+  });
   let prompt = logo ? buildLogoPrompt(card) : buildIconPrompt(opts.profile, card);
   if (opts.useCurrent && refPaths.length) prompt += "\nThe reference image is the current picture: keep it and change only what is asked below.";
-  else if (!logo && opts.reference) prompt += "\nThe reference image is another icon from the same set: copy only its drawing style (line weight, colors, background, padding). Draw the subject described above, not the subject of the reference.";
+  else if (!logo && refPaths.length) prompt += "\nThe reference image is another icon from the same set: copy only its drawing style (line weight, colors, background, padding). Draw the subject described above, not the subject of the reference.";
   if (opts.change) prompt += `\nRequested change: ${opts.change}`;
   const iconModel = visualModelKey(opts.model);
   const key = imageCacheKey({ model: iconModel, prompt, aspect: "1:1", seed: null, referenceHashes: await Promise.all(refPaths.map(fileHash)) });
@@ -296,7 +307,7 @@ export async function generateCardImages(
   await runQueue(logos, opts.concurrency, async (i) => record(await generateCardImage(deckId, slideId, i, { ...opts, reference: null })), stopped);
 
   if (icons.length && !stopped()) {
-    const existingRef = slide.cards.find((c, i) => !indexes.includes(i) && !isLogoRequest(c.icon) && c.image?.file && !c.image.file.endsWith(".svg"))?.image?.file ?? null;
+    const existingRef = slide.cards.find((c, i) => !indexes.includes(i) && !isLogoRequest(c.icon) && c.image?.file && visionReadable(c.image.file))?.image?.file ?? null;
     let reference = existingRef ? join(deckDir(deckId), existingRef) : null;
     let rest = icons;
     if (!reference) {
@@ -304,7 +315,7 @@ export async function generateCardImages(
       const outcome = await generateCardImage(deckId, slideId, first, { ...opts, reference: null });
       record(outcome);
       const file = (await requireDeck(deckId)).slides.find((s) => s.id === slideId)?.cards[first]?.image?.file;
-      reference = file && outcome !== "failed" && outcome !== "credits" ? join(deckDir(deckId), file) : null;
+      reference = file && visionReadable(file) && outcome !== "failed" && outcome !== "credits" ? join(deckDir(deckId), file) : null;
       rest = icons.slice(1);
     }
     await runQueue(rest, opts.concurrency, async (i) => record(await generateCardImage(deckId, slideId, i, { ...opts, reference })), stopped);

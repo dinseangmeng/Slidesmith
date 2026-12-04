@@ -164,6 +164,7 @@ const slide = computed(() => slides.value[current.value] ?? null);
 const dirty = computed(() => Boolean(deck.value) && editableJson(deck.value!) !== savedJson.value);
 const writing = computed(() => ["write", "comments", "deck-comments", "agent"].includes(deck.value?.running ?? "") || deck.value?.status === "writing");
 const busyLabel = computed(() => describeProgress(source.progress.value, deck.value?.running ?? null));
+const workerStalled = computed(() => Boolean(deck.value?.running) && source.workerAlive.value === false);
 const canEdit = computed(() => !writing.value && !presenting.value);
 const missingImages = computed(
   () =>
@@ -951,6 +952,11 @@ async function restyle() {
   await source.reload();
 }
 
+async function stopStalledJob() {
+  await api.post(`/decks/${props.id}/agent/stop`, {}).catch((e: Error) => (actionError.value = e.message));
+  await source.reload();
+}
+
 function isTyping(e: KeyboardEvent) {
   const t = e.target as HTMLElement | null;
   return Boolean(t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName)));
@@ -1056,6 +1062,7 @@ onBeforeUnmount(() => {
       <input class="deck-title" :value="deck.title" :disabled="!canEdit" aria-label="Deck title" @change="edit((d) => (d.title = ($event.target as HTMLInputElement).value || d.title))" />
       <span class="badge" :class="deck.status">{{ deck.status }}</span>
       <span v-if="busyLabel" class="busy">{{ busyLabel }}</span>
+      <button v-if="workerStalled" class="danger small" title="The job is queued but no worker is running" @click="stopStalledJob">Stop</button>
       <span class="spacer" />
       <span class="saved-indicator">{{ saving ? "Saving…" : dirty ? "Unsaved" : saveError ? "Save failed" : "Saved" }}</span>
       <div class="tool-group">
@@ -1587,6 +1594,7 @@ onBeforeUnmount(() => {
       v-if="showAssistant"
       :deck-id="deck.id"
       :running="deck.running"
+      :worker-alive="source.workerAlive.value"
       :entries="agentEntries"
       :supervisor-model="supervisorModel"
       @close="showAssistant = false"

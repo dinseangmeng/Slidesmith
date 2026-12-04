@@ -6,7 +6,7 @@ import { LAYOUT_IDS, type LayoutId } from "../types.ts";
 import { describeSlideDiff } from "../deck/diff.ts";
 import { loadContext, measurements, mergeDesign, rewriteSlide, sourceMaterial, type Ctx } from "../deck/generate.ts";
 import { copyIntoImages, generateImagesCore, reviseImageCore } from "../deck/images.ts";
-import { compactSlideForPlan, historyBlock, slideForPrompt, slideProblems, styleBrief } from "../deck/prompts.ts";
+import { compactSlideForPlan, historyBlock, rulesBrief, slideForPrompt, slideProblems, styleBrief } from "../deck/prompts.ts";
 import { blankSlideFor, emptyDesign, HIDEABLE, normalizeDesign, normalizeElement } from "../deck/schema.ts";
 import { deckDir, mutateDeck, requireDeck, restyleDeck } from "../deck/store.ts";
 import type { Deck, OutlineItem, Slide, SlideComment } from "../deck/types.ts";
@@ -118,6 +118,7 @@ export async function runTool(run: AgentRun, name: string, args: Record<string, 
         text: [
           `Deck "${deck.title}" · ${deck.slides.length} slides · language ${deck.language} · aspect ${deck.aspect} · style ${deck.styleId}`,
           `Style: ${JSON.stringify(styleBrief(run.ctx.profile))}`,
+          ...(rulesBrief(run.ctx.profile) ? [`Design rules: ${JSON.stringify(rulesBrief(run.ctx.profile))}`] : []),
           `Palette: ${JSON.stringify(run.ctx.profile.palette)}`,
           `Sources: ${deck.sources.length ? deck.sources.map((x) => `${x.file} (${x.kind}, ${x.chars} chars)`).join("; ") : "none"}`,
           deck.audience || deck.goal || deck.instructions ? `Brief: ${[deck.audience && `audience ${deck.audience}`, deck.goal && `goal ${deck.goal}`, deck.instructions && `instructions ${deck.instructions}`].filter(Boolean).join(" · ")}` : "Brief: none",

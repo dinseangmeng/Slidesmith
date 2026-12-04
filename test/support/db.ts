@@ -14,7 +14,7 @@ export async function prepareDatabase() {
 }
 
 export async function resetDatabase() {
-  await db()`truncate users, workspaces, workspace_members, brand_styles, decks, uploads, jobs restart identity cascade`;
+  await db()`truncate users, workspaces, workspace_members, brand_styles, decks, uploads, jobs, worker_heartbeats restart identity cascade`;
   await ensureLocalWorkspace();
 }
 

@@ -22,6 +22,8 @@ docker compose -f deploy/docker-compose.yml up -d --build
 
 Open `APP_ORIGIN` in a browser. The first visit shows the setup page: pick an AI provider, paste its key and choose how pictures are made.
 
+The compose file runs the web process and one worker side by side. Without a worker, outlines, slides, images, exports and the assistant wait in the queue; the app says so on the Decks and System pages instead of spinning forever. Running the server on its own (`bun run start`, or `bun src/server.ts`) starts the worker inside that process, so a single command is enough; set `SLIDESMITH_WORKER_IN_PROCESS=0` to keep the worker separate.
+
 Slidesmith has no login. Anyone who can open it can use it and spend your AI key, so it listens on `127.0.0.1` only. To use it from other machines, put it behind a VPN or a proxy with a password (see `deploy/Caddyfile.example`).
 
 See [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md) for access, HTTPS and backups.

@@ -1,5 +1,7 @@
 import { db, isUniqueViolation } from "../db/client.ts";
 import { HttpError } from "../http.ts";
+import { WORKER_HEARTBEAT_STALE_MS, currentWorkerId } from "./heartbeat.ts";
+import { repairInterruptedDeck } from "./repair.ts";
 
 export const JOB_TYPES = ["outline", "write", "images", "comments", "deck-comments", "agent", "export", "regenerate", "slide-comments", "layout", "plan", "style"] as const;
 export type JobType = (typeof JOB_TYPES)[number];
@@ -81,8 +83,9 @@ export async function enqueueJob(input: EnqueueInput): Promise<JobRecord> {
 }
 
 export async function claimNextJob(): Promise<JobRecord | null> {
+  const workerId = currentWorkerId();
   const rows = await db()`
-    update jobs set status = 'running', started_at = now()
+    update jobs set status = 'running', started_at = now(), worker_id = ${workerId}
     where id = (select id from jobs where status = 'queued' order by created_at limit 1 for update skip locked)
     returning *`;
   return rows[0] ? toJob(rows[0]) : null;
@@ -105,10 +108,26 @@ export async function finishJob(jobId: string, outcome: { error?: string | null;
 
 export async function failStaleJobs(scope: "worker" | "inline" = "worker"): Promise<number> {
   const inline = [...INLINE_JOB_TYPES] as string[];
-  const rows = await db()`select id, type from jobs where status = 'running'`;
+  const cutoff = new Date(Date.now() - WORKER_HEARTBEAT_STALE_MS);
+  const rows = await db()`
+    select j.id, j.type, j.deck_id from jobs j
+    where j.status = 'running'
+      and (j.worker_id is null or not exists (select 1 from worker_heartbeats h where h.id = j.worker_id and h.heard_at > ${cutoff}))`;
   const stale = rows.filter((row: { type: string }) => (scope === "inline") === inline.includes(row.type));
-  for (const row of stale) await finishJob(row.id, { error: scope === "inline" ? "The server restarted before this finished" : "The worker stopped before this job finished" });
+  for (const row of stale) {
+    await finishJob(row.id, { error: scope === "inline" ? "The server restarted before this finished" : "The worker stopped before this job finished" });
+    if (row.deck_id && !(await activeJob(row.deck_id))) await repairInterruptedDeck(row.deck_id);
+  }
   return stale.length;
+}
+
+export async function repairDecksWithoutJobs(): Promise<number> {
+  const rows = await db()`
+    select id from decks d
+    where not exists (select 1 from jobs j where j.deck_id = d.id and j.status in ('queued', 'running'))`;
+  let repaired = 0;
+  for (const row of rows) if (await repairInterruptedDeck(row.id)) repaired++;
+  return repaired;
 }
 
 export async function activeJob(deckId: string): Promise<{ id: string; type: JobType; status: JobStatus } | null> {
@@ -141,8 +160,30 @@ export async function listJobs(workspaceId: string, limit = 50): Promise<JobReco
   return rows.map(toJob);
 }
 
-export async function requestCancel(deckId: string) {
-  await db()`update jobs set cancel_requested = true where deck_id = ${deckId} and status in ('queued', 'running')`;
+export async function requestCancel(deckId: string): Promise<{ queued: number; running: number; abandoned: number }> {
+  const sql = db();
+  const inline = [...INLINE_JOB_TYPES] as string[];
+  const cutoff = new Date(Date.now() - WORKER_HEARTBEAT_STALE_MS);
+  const queued = await sql`
+    update jobs set status = 'failed', cancel_requested = true, error = 'Stopped by the author.', finished_at = now()
+    where deck_id = ${deckId} and status = 'queued'
+    returning id`;
+  const orphaned = await sql`
+    select id from jobs
+    where deck_id = ${deckId} and status = 'running' and type not in ${sql(inline)}
+      and (worker_id is null or not exists (select 1 from worker_heartbeats h where h.id = jobs.worker_id and h.heard_at > ${cutoff}))`;
+  const abandoned = orphaned.length
+    ? await sql`
+        update jobs set status = 'failed', cancel_requested = true, error = 'Stopped by the author.', finished_at = now()
+        where id in ${sql(orphaned.map((row: { id: string }) => row.id))}
+        returning id`
+    : [];
+  const running = await sql`
+    update jobs set cancel_requested = true
+    where deck_id = ${deckId} and status = 'running'
+    returning id`;
+  if (!(await activeJob(deckId))) await repairInterruptedDeck(deckId);
+  return { queued: queued.length, running: running.length, abandoned: abandoned.length };
 }
 
 export async function isCancelRequested(jobId: string): Promise<boolean> {

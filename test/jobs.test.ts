@@ -5,6 +5,7 @@ import { db } from "../src/db/client.ts";
 import { normalizeStoredDeck } from "../src/deck/schema.ts";
 import { deckDir } from "../src/deck/store.ts";
 import { jobHandlers } from "../src/jobs/handlers.ts";
+import { beatWorker, forgetWorkerCache, retireWorker } from "../src/jobs/heartbeat.ts";
 import { activeJobType, claimNextJob, enqueueJob, failStaleJobs, getJob, requestCancel } from "../src/jobs/queue.ts";
 import { runJob } from "../src/jobs/runner.ts";
 import { registerDeck } from "../src/workspace/access.ts";
@@ -118,10 +119,14 @@ describe.skipIf(!hasTestDatabase)("job queue", () => {
   });
 
   test("interrupted jobs are failed on worker start and cancel requests are stored", async () => {
+    await beatWorker();
     const job = await enqueue(deckIds[0]!);
     await claimNextJob();
     await requestCancel(deckIds[0]!);
     expect((await getJob(owner.workspaceId, job.id))!.cancelRequested).toBe(true);
+    expect((await getJob(owner.workspaceId, job.id))!.status).toBe("running");
+    await retireWorker();
+    forgetWorkerCache();
     expect(await failStaleJobs()).toBe(1);
     expect((await getJob(owner.workspaceId, job.id))!.status).toBe("failed");
   });
